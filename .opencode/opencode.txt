@@ -2753,3 +2753,43 @@ PREVIOUS BATCH (5 items, verified):
   zero-warning under clang + gcc-14 (and the DOS gate) so the
   guarded code cannot rot.  Win: ~80-120 KB of text off every
   binary, most meaningfully the DOS4GW .exe.
+
+## THE LOCK BATCH (user reports, 2026-11-29, branch "lockfix")
+- ;= B was both-or-nothing (any lock -> unlock both) — now the two
+  independent toggles (user-specified; flagged, the manuals don't
+  describe mixed states).  The oscillation: row-locked + B -> rows
+  off/cols on; B again -> cols off/rows on.
+- THE 1981 MANUAL RULE FOUND AND APPLIED: "the screen scrolls before
+  the cursor reaches the locked column... it is as if the array
+  starts in the second column... analogous for rows" (the
+  extended-What chapter, notes/CalcStar_1981.txt ~line 2281).  The
+  cursor inside the locked area anchors the window at the lock edge:
+  scroll_h/scroll_v re-anchor home for a frozen-area cursor (the old
+  early-return skipped scrolling).  Arrows were immune (the left-
+  clamp lands home first); Goto/TAB/@ jumps were not (cs_stay_visible
+  early-returned for the "visible" frozen target).  NOT a flagged
+  deviation — manual-verified fidelity restoration.
+- THE UNLOCK STRAND: cs_lock_cmd now calls cs_stay_visible() after
+  every lock change (with the new state) — the unlock with winRow
+  clamped at the old lock edge painted rows 3..12 with the cursor
+  off-screen (the user's trace).  The unlocked re-anchor follows the
+  standard rules (flush left at the cursor when left of the window).
+- PINS +6 (the jump re-anchors both axes + the home no-ops).
+- PTY: the user's three traces verified; the mixed oscillation
+  verified.  PTY GOTCHA: cut segments cumulative-TO-the-mark, not
+  to-later-marks (my first slices blended states).
+- GATES all green; the branch awaits the user's test (the branch rule).
+- FOLLOW-UP REPORT (2026-11-29): the unlock of a lock-anchored view
+  re-anchored with the FLUSH-LEFT rule (|B |C... instead of the
+  pre-lock |A |B |C...).  FINAL RULE: cs_lock_changed(oldRows,
+  oldCols) (command.c, exported) saves each axis's window position
+  at 0->locked (lockWinCol/lockWinRow, -1 = unsaved), restores it at
+  locked->0, then cs_stay_visible() guarantees the cursor (a restore
+  that misses it is superseded by the visibility rules).  The user's
+  trace verified in the pty: unlock after lock@B2 -> Goto T20 ->
+  Goto B2 now shows |A |B |C... rows 1..10 with >e<f.  Pins +2
+  (the restore; the restore-misses-cursor case -> the right-anchor
+  winCol=16/winRow=9).  The earlier plain re-anchor fix is superseded.
+- USER TESTED THE LOCKFIX BRANCH OK (2026-11-29) -> merged to master
+  and pushed (the second batch through the branch rule; commit
+  734b5d5 + the doc updates).  Final maxres --test 2,785,280.

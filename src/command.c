@@ -1104,19 +1104,57 @@ static void what_cmd(void)
     cs_msg("row, column  = %s,%s", rt, ct);
 }
 
+/* the lock-change window bookkeeping (user report 2026-11-29): an
+ * unlock must not silently re-anchor the window with the flush-left
+ * rule - the locked view's "home" (winCol = lockCols) stops showing
+ * the columns left of the cursor the moment the lock drops, and the
+ * unlock looked like an unexplained jump (the pre-lock view had
+ * column A frozen on screen; after the unlock the window started at
+ * B).  PRINCIPLE: locking never permanently moves the window, and
+ * the unlock gives the pre-lock position back - per axis, saved at
+ * the 0->locked transition, restored at locked->0 - with
+ * cs_stay_visible() as the guarantee (a restore that does not show
+ * the cursor, e.g. after jumping far while locked, is immediately
+ * superseded by the standard visibility rules, exactly as before). */
+static int lockWinCol = -1, lockWinRow = -1;    /* -1 = not saved */
+
+void cs_lock_changed(int oldRows, int oldCols)
+{
+    if (!oldRows && lockRows) lockWinRow = winRow;
+    if (oldRows && !lockRows) {
+        if (lockWinRow >= 0) winRow = lockWinRow;
+        lockWinRow = -1;
+    }
+    if (!oldCols && lockCols) lockWinCol = winCol;
+    if (oldCols && !lockCols) {
+        if (lockWinCol >= 0) winCol = lockWinCol;
+        lockWinCol = -1;
+    }
+    cs_stay_visible();
+}
+
 void cs_lock_cmd(void)
 {
-    int ch = cs_prompt_char("Lock: R)ow C)ol B)oth");
+    int ch, oldRows = lockRows, oldCols = lockCols;
+    ch = cs_prompt_char("Lock: R)ow C)ol B)oth");
     crepaint(CS_D_STATUS);       /* the prompt line goes away */
     if (ch == 27) return;
+    /* B is the two independent toggles (user-specified 2026-11-29;
+     * the earlier both-or-nothing reading collapsed a single-side
+     * lock - flagged: the manuals do not describe the mixed state) */
     if (ch == 'B' || ch == 'b') {
-        if (lockRows || lockCols) { lockRows = 0; lockCols = 0; }
-        else { lockRows = curRow + 1; lockCols = curCol + 1; }
+        lockRows = lockRows ? 0 : curRow + 1;   /* lock rows 1..cursor row */
+        lockCols = lockCols ? 0 : curCol + 1;   /* cols A..cursor */
     } else if (ch == 'R' || ch == 'r')
         lockRows = lockRows ? 0 : curRow + 1;   /* lock rows 1..cursor row */
     else if (ch == 'C' || ch == 'c')
         lockCols = lockCols ? 0 : curCol + 1;   /* cols A..cursor */
     else return;
+    /* the lock change re-anchors the window (the save/restore of the
+     * pre-lock position + the visibility guarantee - see
+     * cs_lock_changed; the old plain repaint stranded the cursor on
+     * an unlock, rows 3..12 while the cursor sat at B2) */
+    cs_lock_changed(oldRows, oldCols);
     /* the lock re-maps the window (the separator labels, the rows) */
     crepaint(CS_D_HEADER | CS_D_GRID | CS_D_STATUS);
 }

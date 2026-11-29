@@ -1504,7 +1504,9 @@ column/row headers move up and the whole layout still fits 24 lines.
 Coordinates accept **upper or lower case** everywhere they are typed —
 `Goto>`/TAB, copy ranges (`a1>b9`), save/load corners, and formulas
 (`+b2*10` evaluates; stored coordinates are uppercased for display).
-| `=`        | Lock: `R)ow C)ol B)oth` — pin rows/cols; rows show `label*` |
+| `=`        | Lock: `R)ow C)ol B)oth` — pin rows/cols (each answer
+               toggles independently; `B` toggles row and column
+               separately); rows show `label*` |
 | `^B`       | Data toggle (formula/value view)                  |
 | ESC        | cancel entry / hide prompts                       |
 | `^`        | the type toggle (manual 6.4): while entering, the
@@ -1556,6 +1558,15 @@ E Edge    L Load      Q Quit      G/TAB Goto
 - `;O` toggles recalculation order left-right / top-bottom.
 - `;=` locks rows (`*` markers: locked rows show `  1*` instead of `  1|` in
   the row label, locked columns show `*` bars in the column header).
+  Every answer toggles its item independently (`B` = row and column
+  toggled separately).  While the cursor is inside the locked area
+  the window anchors at the lock edge — "it is as if the array
+  starts in the second column" (the 1981 manual) — so a Goto/TAB
+  jump into the titles re-anchors the free window home, and an
+  unlock gives the pre-lock window back (each axis's window position
+  is saved at lock time and restored on unlock; the standard
+  visibility rules take over when the cursor is not visible in the
+  restored view, so it can never be stranded off-screen).
 - Delete (`;D`: `A)ll R)ow C)olumn F)rom-To E)ntry`) checks dependencies
   first: `ERROR: would delete ref(s) at ...`, with clear-all requiring
   `verify Y/N`.  Rows and columns prompt `Delete rows (From>To)` /

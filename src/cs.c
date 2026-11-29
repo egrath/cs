@@ -64,7 +64,18 @@ static void step_cursor(int dc, int dr)
 static void scroll_h(void)
 {
     int nc;
-    if (curCol < lockCols) return;
+    /* the 1981 manual (extended What, "analogous" rules): the locked
+     * edge anchors the window - "it is as if the array starts in the
+     * second column", and the screen scrolls BEFORE the cursor
+     * reaches the locked column.  A cursor inside the locked columns
+     * therefore requires the home anchor: the arrow walk gets there
+     * by the left-clamp alone, but a JUMP (Goto/TAB/@) into the
+     * titles used to leave the window scrolled away, detaching the
+     * cursor marks from the cell (user report 2026-11-29). */
+    if (curCol < lockCols) {
+        if (winCol > lockCols) winCol = lockCols;
+        return;
+    }
     if (curCol < winCol) { winCol = curCol; return; }
     if (cs_cell_x(curCol) + colw[curCol] <= cs_scrw()) return;
     nc = curCol - 3;
@@ -77,7 +88,13 @@ static void scroll_h(void)
 static void scroll_v(void)
 {
     int s, off, eff, n;
-    if (curRow < lockRows) return;
+    /* the row analog (the 1981 manual: "the only way to move the
+     * cursor into row 1 is from row 2; otherwise, the screen will
+     * scroll up before reaching the row with the column headings") */
+    if (curRow < lockRows) {
+        if (winRow > lockRows) winRow = lockRows;
+        return;
+    }
     s = cs_win_rows() - lockRows;
     if (s < 1) s = 1;
     off = s / 2;
@@ -4513,12 +4530,50 @@ static void run_tests(void)
         /* locked down-crossing: window 8..14, cursor 15 -> 12..18 */
         winRow = 7; curRow = 14; scroll_v();
         f2 += scrck(winRow == 11, "locked down: 4th scrollable again");
+        /* THE 1981 MANUAL RULE (user report 2026-11-29): a cursor
+         * inside the locked area anchors the window at the lock edge
+         * ("it is as if the array starts in the second column") - the
+         * arrow walk gets there by the left-clamp, but a JUMP (Goto/
+         * TAB/@) into the titles used to leave the window scrolled
+         * away, detaching the cursor marks */
+        winRow = 15; curRow = 1; scroll_v();
+        f2 += scrck(winRow == 3, "locked: jump into titles re-anchors home");
+        winRow = 3; curRow = 1; scroll_v();
+        f2 += scrck(winRow == 3, "locked: home anchor is a no-op");
+        lockCols = 2;
+        winCol = 17; curCol = 1; scroll_h();
+        f2 += scrck(winCol == 2, "locked: column jump re-anchors home");
+        winCol = 2; curCol = 1; scroll_h();
+        f2 += scrck(winCol == 2, "locked columns: home is a no-op");
+        lockCols = 0;
         lockRows = 0;
         /* extended mode (15 rows): S/2 = 7 */
         extended = 1;
         winRow = 0; curRow = 15; scroll_v();
         f2 += scrck(winRow == 8, "extended: cursor 8th of 15 rows");
         extended = 0;
+        /* THE UNLOCK RESTORE (user report 2026-11-29): the unlock
+         * gives the pre-lock window back when the cursor is visible
+         * in it - the flush-left rule used to fire instead (the
+         * unlock of a lock-anchored window started it at column B) */
+        lockRows = 3; lockCols = 3; winCol = 0; winRow = 0;
+        curCol = 1; curRow = 1;
+        cs_lock_changed(0, 0);            /* the lock-on save */
+        winCol = 2; winRow = 2;           /* the frozen-cursor home anchor */
+        lockRows = 0; lockCols = 0;
+        cs_lock_changed(3, 3);            /* the unlock restore */
+        f2 += scrck(winCol == 0 && winRow == 0,
+                    "unlock restores the pre-lock window");
+        /* a restore that misses the cursor: the visibility rules win
+         * (jumped far while locked - the standard anchors apply) */
+        lockRows = 3; lockCols = 3; winCol = 0; winRow = 0;
+        curCol = 19; curRow = 14;
+        cs_lock_changed(0, 0);
+        winCol = 16; winRow = 11;
+        lockRows = 0; lockCols = 0;
+        cs_lock_changed(3, 3);
+        f2 += scrck(winCol == 16 && winRow == 9,
+                    "restore misses cursor: visibility wins");
         fails += f2;
     }
 

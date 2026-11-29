@@ -374,7 +374,26 @@ follow the original. Read this file before changing anything.
   T-B-mode aware (row A of the next column).
 - Locks (`;=`): the cursor marks the innermost edge of the locked area
   (manual: cursor at B3 locks rows 1..3 **and** columns A..B →
-  `lockRows = curRow + 1`, `lockCols = curCol + 1`).
+  `lockRows = curRow + 1`, `lockCols = curCol + 1`).  Every answer
+  TOGGLES its item independently: `R`/`C`/`B` where `B` = the two
+  toggles together (user-specified 2026-11-29 — the earlier
+  both-or-nothing `B` collapsed a single-side lock; flagged, the
+  manuals do not describe the mixed state).  The window anchors at
+  the LOCK EDGE while the cursor is inside the locked area (the 1981
+  manual: "it is as if the array starts in the second column"; the
+  scroll happens "before the cursor reaches the locked column") —
+  scroll_h/scroll_v re-anchor winCol/winRow home (lockCols/lockRows)
+  for a frozen-area cursor, which makes the arrow walk (the left-
+  clamp reaches home first) AND a Goto/TAB/@ jump into the titles
+  behave identically.  THE UNLOCK GIVES THE PRE-LOCK WINDOW BACK
+  (user report 2026-11-29): each axis's window position is saved at
+  the 0→locked transition (`lockWinCol`/`lockWinRow`, cs_lock_changed
+  in command.c) and restored at locked→0, then cs_stay_visible()
+  guarantees the cursor — a restore that misses the cursor (jumped
+  far while locked) is superseded by the standard visibility rules,
+  exactly as before.  The earlier plain cs_stay_visible() re-anchor
+  used the flush-left rule on a lock-anchored window: the unlock of
+  the B2 view started at column B instead of returning to A..F.
 - Copy (`;C`) supports the manual's three shapes: cell → cell, **cell →
   range (repeat)**, range → matching range, with `R`(elative)/`N`(eutral)
   and `!`-frozen refs. After a copy, `cs_recount_entries()` keeps the
@@ -2447,3 +2466,69 @@ machine; load + `;R A` runs it).
   walkthrough, the running recipe) — the brainf chapter's treatment.
   The branch merged to master and pushed on the user's OK (the first
   batch through the branch rule).
+
+## THE LOCK BATCH (user reports, 2026-11-29, branch "lockfix")
+
+Three fixes in the `;=` lock subsystem (cs_lock_cmd + the scroll
+helpers), all pty-verified against the user's exact traces:
+
+1. **;= B toggles independently**: the old B was both-or-nothing
+   (`if (lockRows || lockCols) both = 0 else both = cur+1`) — a row-
+   locked-only sheet collapsed BOTH locks on B.  Now B = the same
+   two independent toggles R and C use (row locked + B -> rows off,
+   cols on; B again -> the oscillation the user specified).
+   FLAGGED: the manuals do not describe the mixed state; user-specified.
+2. **THE FROZEN-CURSOR WINDOW ANCHOR (manual-verified, not a
+   deviation)**: the 1981 manual (extended-What chapter) states the
+   rule the old code half-had: "the screen scrolls BEFORE the cursor
+   reaches the locked column... it is as if the array starts in the
+   second column... analogous for rows".  scroll_h/scroll_v now
+   re-anchor winCol/winRow to lockCols/lockRows when the cursor is
+   inside the locked area (the old early-return skipped scrolling
+   entirely).  Why arrows were immune: the walk's left-clamp
+   (winCol = curCol, clamped at lockCols) lands home BEFORE the
+   cursor enters the titles; the bug bit only JUMPS (Goto/TAB/@
+   -> cs_stay_visible, "in-window target leaves the window
+   untouched" — a frozen-area target with a scrolled-away window is
+   NOT "in-window" in the real CalcStar's sense).  The home anchor
+   is a no-op when already home, so the untouched-window property
+   holds for genuinely visible targets.
+3. **THE UNLOCK STRAND + THE PRE-LOCK RESTORE (two user reports)**:
+   the first report: with rows locked and winRow clamped at the lock
+   edge, the unlock left winRow there - the paint showed rows 3..12
+   with the cursor at B2 ABOVE the window.  The first fix
+   (cs_stay_visible after the change) made the cursor visible but
+   anchored with the FLUSH-LEFT rule - the user's follow-up: the
+   unlock of the lock-anchored B2 view started the window at column
+   B (|B |C...) instead of the pre-lock A..F.  FINAL RULE
+   (cs_lock_changed in command.c, exported + pinned): each axis's
+   window position is SAVED at the 0->locked transition
+   (lockWinCol/lockWinRow, -1 = unsaved) and RESTORED at locked->0;
+   cs_stay_visible() then guarantees the cursor - a restore that
+   misses it (jumped far while locked) is superseded by the standard
+   visibility rules, so the restore only matters when the cursor is
+   visible in the pre-lock window (exactly the complaint case).  The
+   walk-up strand resolves through the restore + guarantee both.
+- PINS (+8 in --test: the scroll cases below are direct
+  scroll_h/scroll_v calls; the lock-change cases call the exported
+  cs_lock_changed): the jump
+  re-anchor (winRow 15, curRow 1, lockRows 3 -> winRow 3; winCol 17,
+  curCol 1, lockCols 2 -> winCol 2) and the already-home no-ops
+  (both axes).  The existing "cursor in lock, no scroll" pin stays
+  valid (winRow already <= lockRows).
+- PTY (the user's three traces, 80x24): seeded a..i, lock at B2 ->
+  the manual's exact picture (*A *B |C |D |E |F, >e<f); walk 19
+  right/19 down -> *A *B pinned, free window AK..AN; TAB Goto B2 ->
+  back to the home picture; unlock -> the cursor visible
+  (|B |C..., rows 1..10).  The mixed oscillation probe: R -> 1*/2*
+  only; B -> *A/*B only; B again -> 1*/2* again.
+- PTY GOTTCHA: my first segment cuts sliced cumulative-from-0 to a
+  LATER mark, blending states (the "locked" frame showed the
+  scrolled-away state) — cut cumulative TO the mark exactly, and
+  remember a pump window after each key captures trailing keys of
+  the NEXT phase into the same slice.
+- VERIFIED (final, incl. the follow-up fix): --test all pass
+  (8 pins); idle gate MATCH; renderer selftest clean; four compilers
+  zero-warning; maxres --test 2,785,280 (inside the 2,801,664
+  baseline's range).  The user tested the branch OK -> merged to
+  master and pushed (the second batch through the branch rule).

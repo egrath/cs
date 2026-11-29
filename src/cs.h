@@ -281,6 +281,8 @@ int    cs_del_scan(void);     /* consume the DEL key's ESC [ 3 ~; 1 =
 /* command.c */
 void   cs_command_menu(void);
 void   cs_lock_cmd(void);
+void   cs_lock_changed(int oldRows, int oldCols); /* the lock-change
+                        window bookkeeping (save/restore + visibility) */
 void   cs_goto_cmd(void);
 
 /* fileio.c */
