@@ -2793,3 +2793,23 @@ PREVIOUS BATCH (5 items, verified):
 - USER TESTED THE LOCKFIX BRANCH OK (2026-11-29) -> merged to master
   and pushed (the second batch through the branch rule; commit
   734b5d5 + the doc updates).  Final maxres --test 2,785,280.
+
+## THE BOTTOM-PIN BATCH (user report, 2026-11-29, branch "scrollpin")
+- Jumping to A255 on a fresh sheet showed blank filler lines below
+  row 255 (no row-label pipes): winRow = curRow - off unclamped at
+  the bottom.  THE USER'S RULE (supersedes the "paint the pipes"
+  idea): whenever the window would reach past the sheet end, 255 is
+  PINNED as the last visible row, no matter how the cursor got
+  there.  One clamp in scroll_v (n + s > CS_MAXROW -> n = CS_MAXROW
+  - s; degenerate-lock guard keeps lock-wins); all paths covered
+  (everything funnels through scroll_v).  The cursor slides from
+  mid-window to the bottom line near the end (mirrors the top
+  clamp); the filler lines are now unreachable.  The horizontal
+  analog untouched (no right border in the layout).
+- PINS +5 (direct scroll_v: A255->245, A250->245, 249->244 mid-
+  window, the pinned no-op, the locked pin 248).
+- PTY GOTCHA: a sed range cut clipped the top data rows and made
+  the pinned frame look like the old window - render FULL frames.
+- GATES all green; the branch awaits the user's test (branch rule).
+- USER TESTED THE SCROLLPIN BRANCH OK (2026-11-29) -> merged to
+  master and pushed (the third batch through the branch rule).

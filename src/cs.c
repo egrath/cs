@@ -59,6 +59,13 @@ static void step_cursor(int dc, int dr)
  *     with S = scrollable rows (win rows minus locked rows); the cursor
  *     lands mid-window (6th of 10 rows; 4th scrollable row under a
  *     3-row lock), clamped at the sheet/lock top.
+ *   - BOTTOM PIN (user rule, 2026-11-29): whenever the window would
+ *     reach past the sheet's last row, row 255 is pinned as the LAST
+ *     visible row - no matter how the cursor arrived (walks, Goto/TAB,
+ *     @ all funnel through scroll_v).  The cursor slides from
+ *     mid-window down to the bottom line as it approaches the end
+ *     (mirroring the sheet-top clamp); the past-the-end filler lines
+ *     (blank, no row gutter) become unreachable.
  * Emergent slide amounts: +5 down, -6 up, +3 right, -1 left.
  * Goto reuses these rules and only scrolls when the target is off-window. */
 static void scroll_h(void)
@@ -102,6 +109,19 @@ static void scroll_v(void)
     if (curRow < eff || curRow - eff >= s) {
         n = curRow - off;
         if (n < lockRows) n = lockRows;
+        /* THE BOTTOM PIN (user rule, 2026-11-29): when the window
+         * would reach past the sheet's last row, 255 is pinned as
+         * the LAST visible row - no matter how the cursor got there
+         * (walks, Goto/TAB, @ all funnel through here).  The cursor
+         * slides from mid-window down to the bottom line as it
+         * approaches the end, mirroring the sheet-top clamp; the
+         * past-the-end filler lines (blank, no row gutter) become
+         * unreachable.  The degenerate lock (bigger than the
+         * window) keeps the lock-wins behavior. */
+        if (n + s > CS_MAXROW) {
+            n = CS_MAXROW - s;
+            if (n < lockRows) n = lockRows;
+        }
         winRow = n;
     }
 }
@@ -4574,6 +4594,23 @@ static void run_tests(void)
         cs_lock_changed(3, 3);
         f2 += scrck(winCol == 16 && winRow == 9,
                     "restore misses cursor: visibility wins");
+        /* THE BOTTOM PIN (user rule 2026-11-29): the sheet's last
+         * row is pinned at the window's bottom whenever the window
+         * would reach past the end - no matter how the cursor
+         * arrived (the fill lines past 255 become unreachable) */
+        winRow = 0; curRow = 254; scroll_v();
+        f2 += scrck(winRow == 245, "bottom pin: A255 -> rows 246..255");
+        winRow = 0; curRow = 250; scroll_v();
+        f2 += scrck(winRow == 245, "bottom pin: A250 re-pins at the end");
+        winRow = 0; curRow = 249; scroll_v();
+        f2 += scrck(winRow == 244, "row 249 still lands mid-window");
+        winRow = 245; curRow = 254; scroll_v();
+        f2 += scrck(winRow == 245, "bottom pin: no scroll while pinned");
+        /* the locked pin: lockRows=3 (s=7): 255 pinned, free 249..255 */
+        lockRows = 3;
+        winRow = 0; curRow = 254; scroll_v();
+        f2 += scrck(winRow == 248, "bottom pin under a 3-row lock");
+        lockRows = 0;
         fails += f2;
     }
 

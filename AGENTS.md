@@ -2532,3 +2532,42 @@ helpers), all pty-verified against the user's exact traces:
   zero-warning; maxres --test 2,785,280 (inside the 2,801,664
   baseline's range).  The user tested the branch OK -> merged to
   master and pushed (the second batch through the branch rule).
+
+## THE BOTTOM-PIN BATCH (user report, 2026-11-29, branch "scrollpin")
+
+- **THE REPORT**: a fresh sheet jumped to A255 showed rows 250..255
+  plus ~3 BLANK lines below 255 (no row-label `|` gutter) — the
+  window had scrolled PAST the sheet's end (winRow = curRow - off
+  unclamped at the bottom; draw_rows' `row >= CS_MAXROW` break left
+  the filler lines without even the border pipes).  The user first
+  asked for painting the pipes on the filler lines, then superseded
+  it with the better rule.
+- **THE RULE (user-specified 2026-11-29)**: whenever the window
+  would reach past the sheet's last row, ROW 255 IS PINNED AS THE
+  LAST VISIBLE ROW — no matter how the cursor got there (walks,
+  Goto/TAB, @, the row-count toggle all funnel through scroll_v).
+  Implementation: one clamp in scroll_v after the mid-window anchor
+  (n = curRow - off; if n + s > CS_MAXROW -> n = CS_MAXROW - s, with
+  the degenerate-lock guard keeping lock-wins).  The cursor slides
+  from mid-window down to the bottom line as it approaches 255
+  (mirroring the sheet-top clamp); once pinned, no scroll fires
+  until the cursor leaves (the in-window test keeps 246..255 inside).
+  The filler lines become UNREACHABLE - the paint-the-pipes idea is
+  moot.  A 3-row lock pins winRow = 248 (free 249..255 under 1..3).
+- **THE HORIZONTAL analog deliberately untouched**: columns past DW
+  have no border gutter in the layout (the cells just end at the
+  screen edge); only the left row-label gutter made the missing
+  pipes visible.
+- PINS (+5 in --test, direct scroll_v calls): A255 -> winRow 245;
+  A250 re-pins at 245; row 249 still lands mid-window (244); no
+  scroll while pinned; the locked pin (winRow 248).
+- PTY (80x24): ;G A255 -> rows 246..255, the cursor on the BOTTOM
+  line, no filler; ;G A250 / the arrow walk 250->252 -> the pinned
+  window with the cursor riding down (252 on the 7th line).
+  PTY GOTTCHA: my display cut (sed ranges) clipped the top data
+  rows and made the pinned frame LOOK like the old 250..255 window -
+  render the FULL frame before diagnosing.
+- VERIFIED: --test all pass; idle gate MATCH; four compilers
+  zero-warning; maxres --test 2,768,896 (inside the baseline range).
+  THE USER TESTED THE BRANCH OK (2026-11-29) -> merged to master and
+  pushed (the third batch through the branch rule).
