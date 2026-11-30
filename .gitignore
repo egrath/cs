@@ -15,6 +15,7 @@ CALCSTAR.PRN
 # build output (objects + executable) lives in build/
 /build/
 /build.dos/
+/build.ultrix/
 /calcstar
 /tdta*
 /tfr*

@@ -1357,7 +1357,13 @@ build: `make -f Makefile.mingw` (Windows, mingw-w64 + PDCurses,
 `build.mingw/calcstar.exe`) and the OpenWatcom DOS build (see
 "Cross compiling with OpenWatcom on Macintosh for MS-DOS" below).
 ULTRIX builds from the same tree with the plain `make` there (the
-Makefile detects ULTRIX and switches to gcc with `-DULTRIX`).
+Makefile detects ULTRIX and switches to gcc with `-DULTRIX`, links
+`-lcursesX`, and `screen.c` provides the two functions `libcursesX`
+lacks: `ungetch` as an app-level pushback ring and a no-op
+`curs_set` — the hardware cursor stays visible, the 1982 terminal
+look).  Locally, `tests/ultrix_check.sh` compiles and LINKS the app
+under `-DULTRIX` against the stub `cursesX` in `tests/` — the link
+gate, since a compile-only check cannot see missing library symbols.
 
 `--test` runs the self-test suite (manual examples: `140%E4`, `120%18.53333`,
 `SUM(L4>L11)` = 2247.04, regression `REGR/SLOPE/PROJ/DEPD`, conditionals,

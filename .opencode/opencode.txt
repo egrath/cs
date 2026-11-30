@@ -2813,3 +2813,45 @@ PREVIOUS BATCH (5 items, verified):
 - GATES all green; the branch awaits the user's test (branch rule).
 - USER TESTED THE SCROLLPIN BRANCH OK (2026-11-29) -> merged to
   master and pushed (the third batch through the branch rule).
+
+## THE ULTRIX LINK FIX (user report 2026-11-30, branch "ultrixfix")
+- THE REPORT: on Ultrix the link needs -lcursesX (we linked
+  -lcurses) and reports ungetch + curs_set UNDEFINED.  ROOT CAUSE:
+  both calls PREDATE the ULTRIX target (curs_set: the initial
+  commit 2026-11-08; ungetch: the key-stream batch 2026-11-14) and
+  the 2026-11-22 "verified" was COMPILE-ONLY (the cursesX.h stub
+  syntax check) - the linker was never exercised; the declarations
+  in cs.h satisfied the compiler, libcursesX lacks the definitions.
+  The 11-22 commit message itself flagged exactly this for curs_set
+  ("the user's ULTRIX build decides") - the decision fell through.
+- THE FIX: (1) the Makefile's ULTRIX block links -lcursesX (WATCH
+  THE LDLIBS ASSIGNMENT ORDER: the ifeq block must come AFTER the
+  base assignment - make's simple assignments are last-wins);
+  (2) screen.c's ULTRIX shims: ungetch = an app-level pushback ring
+  (32 entries, TRUE stack semantics - cs_del_scan pushes multibyte
+  DEL sequences back LIFO; TIOCSTI would APPEND and flip the byte
+  order - rejected) + curs_set = a no-op (the hardware cursor stays
+  visible, the 1982 look); (3) cs.h redefines cursesX's getch MACRO
+  to cs_ulx_getch at the single point (#undef getch first - cursesX
+  macros it to wgetch(stdscr)) - zero call-site churn, all 13
+  getch() sites covered.
+- THE NEW GATE: tests/ultrix_check.sh compiles the app -DULTRIX
+  against tests/cursesX.h (the STUB - the real header needs
+  <termio.h>) and LINKS against tests/ultrix_stub.c (a no-op
+  cursesX).  The stub header mirrors the REAL header's shape (the
+  stdscr macros, only initscr/newwin/subwin/longname/erasechar/
+  killchar/wgetch declared, KEY_RESIZE absent, the A_* constants
+  with the real header's values).  GATE GOTCHAS the run caught:
+  A_NORMAL missing from the stub, the mvwprintw varargs shape (cs.h:
+  (WINDOW*,int,int,...)), the attr functions' int-vs-chtype shapes
+  (cs.h's declarations govern - the real header declares nothing
+  for the w* family).  The link now succeeds - "compiles" must
+  never again masquerade as "links" for ULTRIX.
+- GATES: the ultrix check link OK; cc/gcc/mingw/DOS zero-warning;
+  --test all pass; idle gate MATCH; renderer selftest clean; maxres
+  2,752,512.  The user's real ULTRIX build is the authoritative
+  test (branch rule).
+- USER TESTED THE ULTRIXFIX BRANCH OK (2026-11-30): "finished
+  compiling on ULTRIX, works" - the first ULTRIX build of this app
+  that ever LINKED; merged to master and pushed (the fourth batch
+  through the branch rule).

@@ -46,6 +46,19 @@ extern int winsertln (WINDOW *);
 extern int wmove (WINDOW *, int, int);
 extern int wrefresh (WINDOW *);
 extern int ungetch (int);
+/* THE ULTRIX INPUT SHIM (user report 2026-11-30): libcursesX defines
+ * neither ungetch nor curs_set (the declarations above made the
+ * COMPILER happy; the link reported them undefined).  screen.c
+ * provides both under #ifdef ULTRIX: ungetch as an app-level
+ * pushback ring with true stack semantics (the DEL-key scanner
+ * pushes multi-byte sequences back LIFO), and the blocking reads
+ * drain the ring first - getch is REDEFINED from cursesX's stdscr
+ * macro to cs_ulx_getch at this single point, so no call site
+ * changes.  curs_set is a no-op: the hardware cursor stays visible,
+ * the 1982 terminal look. */
+extern int cs_ulx_getch (void);
+#undef getch
+#define getch() cs_ulx_getch()
 #else
 #include <curses.h>
 #endif

@@ -3,13 +3,15 @@ CFLAGS  = -std=c89 -pedantic -Wall -I$(OUTDIR) -Wextra -pedantic-errors
 
 # ULTRIX: the ancient cc stays unused - gcc understands our C89 flags,
 # and -DULTRIX switches the curses inclusion to cursesX.h with the
-# missing declarations (see cs.h).
+# missing declarations (see cs.h).  The link is libcursesX (the user
+# report 2026-11-30: the base -lcurses is the wrong library there).
 UNAME   = $(shell uname -s)
+LDLIBS  = -lcurses
 ifeq ($(UNAME), ULTRIX)
 	CC = gcc
 	CFLAGS += -DULTRIX
+	LDLIBS = -lcursesX
 endif
-LDLIBS  = -lcurses
 OUTDIR  = build
 
 OBJS = $(OUTDIR)/num.o $(OUTDIR)/cells.o $(OUTDIR)/parser.o $(OUTDIR)/eval.o \

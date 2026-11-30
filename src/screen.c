@@ -29,6 +29,49 @@
 #include <ctype.h>
 #include "cs.h"
 
+#ifdef ULTRIX
+/* THE ULTRIX INPUT SHIM (user report 2026-11-30): libcursesX defines
+ * neither ungetch nor curs_set - the cs.h declarations satisfied the
+ * compiler, the link did not (both calls predate the ULTRIX target:
+ * curs_set since the initial commit, ungetch since the key-stream
+ * integrity batch 2026-11-14; the 2026-11-22 verification was a
+ * COMPILE-time check with a cursesX.h stub and never exercised the
+ * linker).  The shims live at the curses boundary here:
+ *
+ * ungetch - an app-level pushback ring with TRUE ungetch stack
+ *     semantics: cs_del_scan pushes multi-byte DEL sequences back
+ *     LIFO, and cs_poll_escape/cs_input_pending push typed-ahead keys
+ *     back.  A tty reinsertion (TIOCSTI) would APPEND to the queue
+ *     and flip the byte order - rejected.  The blocking reads drain
+ *     the ring first: cs.h redefines cursesX's getch macro to
+ *     cs_ulx_getch at the single point, so no call site changes.
+ * curs_set - a no-op: the hardware cursor stays visible, the 1982
+ *     terminal look (our app draws its own > < cell cursor).
+ * Flagged: the no-op cursor and the shim are ULTRIX-only. */
+static chtype cs_ulx_ring[32];
+static int cs_ulx_n = 0;
+
+int cs_ulx_getch(void)
+{
+    if (cs_ulx_n > 0) return cs_ulx_ring[--cs_ulx_n];
+    return wgetch(stdscr);
+}
+
+int ungetch(int ch)
+{
+    if (cs_ulx_n >= (int) (sizeof(cs_ulx_ring) / sizeof(cs_ulx_ring[0])))
+        return ERR;
+    cs_ulx_ring[cs_ulx_n++] = (chtype) ch;
+    return OK;
+}
+
+int curs_set(int vis)
+{
+    (void) vis;         /* the hardware cursor stays as-is (a no-op) */
+    return OK;
+}
+#endif
+
 static char lastmsg[256];   /* the formatted text; the DISPLAY still
                              * truncates at 75 (the status row) - the
                              * buffer itself is big enough for long

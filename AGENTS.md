@@ -1922,9 +1922,11 @@ master when every phase passes.
   (the 16-checkpoint frame-identity driver), `pty_driver.py` (the
   READING pty benchmark driver), `bench.exp` (the byte-count bench),
   `idle_capture.exp` + `idle_gate.py` + `cs1_reference.txt` (the
-  idle-gate capture + comparison), and `pty_render_selftest.py` (the
+  idle-gate capture + comparison), `pty_render_selftest.py` (the
   renderer's synthetic-CSI gate — it caught the CSI regex missing the
-  `@` ICH terminator on the day it was committed). Scratch captures go
+  `@` ICH terminator on the day it was committed), and
+  `ultrix_check.sh` + the stub pair (`cursesX.h`, `ultrix_stub.c`) —
+  the ULTRIX compile-and-LINK gate (2026-11-30). Scratch captures go
   to tests/.scratch/ (gitignored).
 - **The harness renderers (learned the hard way)**: `tests/pty_render.py`
   now implements `ESC[J` ED with params (0 = cursor→end, 1 =
@@ -2326,11 +2328,41 @@ Two user issues, one crash class and one misleading string:
   auto-detected on ULTRIX).
 - help.c's draw_page casts the const pages to char* (ULTRIX's
   waddstr predates const).
-- FLAGGED RISK (CLOSED): curs_set — the user VERIFIED THE ULTRIX
-  BUILD (2026-11-22: "the ULTRIX changes build cleanly and work as
-  expected") — the symbol exists there; no #ifdef needed. The
-  syntax check here used a cursesX.h stub (it caught nodelay
-  missing from the list and the const-cast).
+- FLAGGED RISK (CLOSED - TWICE, the honest record): curs_set — the
+  user VERIFIED THE ULTRIX BUILD (2026-11-22: "the ULTRIX changes
+  build cleanly and work as expected") and the note treated the
+  risk as closed; that verification was COMPILE-ONLY (the syntax
+  check with a cursesX.h stub) — the LINKER was never run on
+  Ultrix.  The user report 2026-11-30: the link reports
+  `ungetch` and `curs_set` UNDEFINED (both calls predate the
+  ULTRIX target: curs_set since the initial commit, ungetch since
+  the key-stream integrity batch 2026-11-14; the declarations in
+  cs.h satisfy the compiler, libcursesX lacks the definitions).
+  FIXED (branch "ultrixfix"):
+  (1) the Makefile's ULTRIX block links -lcursesX (the base
+      -lcurses is the wrong library there; note the LDLIBS
+      assignment ORDER - the ifeq block must come after the base
+      assignment or it is clobbered);
+  (2) screen.c defines both under #ifdef ULTRIX: ungetch as an
+      APP-LEVEL PUSHBACK RING with TRUE stack semantics (cs_del_scan
+      pushes multi-byte DEL sequences back LIFO - a TIOCSTI tty
+      reinsertion would APPEND and flip the byte order, re-typing
+      '~3[' as text - rejected), and curs_set as a no-op (the
+      hardware cursor stays visible, the 1982 terminal look);
+  (3) the reads drain the ring: cs.h redefines cursesX's getch
+      MACRO to cs_ulx_getch at the single point (#undef getch, then
+      #define getch() cs_ulx_getch()) - zero call-site changes; the
+      shim ring is 32 entries (the biggest push batch is 3).
+  THE NEW LOCAL GATE (the lesson): tests/ultrix_check.sh compiles
+  the app under -DULTRIX against the STUB tests/cursesX.h (the real
+  header needs <termio.h>, Ultrix-only) and LINKS the whole app
+  against the no-op stub library tests/ultrix_stub.c - the link
+  proves every symbol resolves with only the app's shims filling
+  ungetch/curs_set.  "Compiles" must never again masquerade as
+  "links" for ULTRIX.  THE USER'S REAL ULTRIX BUILD (2026-11-30):
+  "finished compiling on ULTRIX, works" - the authoritative test
+  passed; merged to master and pushed (the fourth batch through the
+  branch rule).
 
 - **THE DEL KEY ON ULTRIX (user report 2026-11-23)**: the ULTRIX
   terminfo lacks kdch1, so the DEL key's escape sequence (ESC [ 3 ~)
