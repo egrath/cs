@@ -3000,3 +3000,8 @@ PREVIOUS BATCH (5 items, verified):
 - ALSO: the MULDEF lesson from the first link (HELP twice in the
   user's line) — the MMS's single written-out list prevents it.
 - THE LOCAL GATES stay green (vms_check link OK; --test; cc).
+- THE MMS VERIFIED ON THE VAX (2026-12-13: "works") -> the vmsio
+  branch merged to master and pushed (the sixth branch-rule batch).
+  OpenVMS is now a first-class target ($ MMS; DESCRIP.MMS + cs.opt
+  + tools/buildno.com travel in the repo; the peek's zero-timeout
+  remains the one open checklist item).

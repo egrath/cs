@@ -2851,3 +2851,8 @@ fullscreen virtual display (no window set, no prompt overlay).
   qualifier.  The object list appears twice by design (the LINK's
   DCL continuations cannot trust a macro expansion).  The manual
   recipe stays in io_vms.c's header as the no-MMS fallback.
+- **THE MMS VERIFIED ON THE VAX** (the user, 2026-12-13: "works")
+  -> the vmsio branch merged to master and pushed (the sixth batch
+  through the branch rule).  OpenVMS is now a first-class target:
+  the tree builds on VAX/VMS 5.5-2 with $ MMS, on DOS, Windows,
+  ULTRIX, and the macOS/Linux family.
