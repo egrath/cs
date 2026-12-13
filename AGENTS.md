@@ -36,16 +36,15 @@ When operating in Build mode:
 
 ## Read first
 
-1. `.opencode/opencode.txt` — the LIVE session memory. It records what is
-   done, verified, and the traps already debugged. **Append a summary of
+1. `.opencode/opencode.txt` — THE session memory (one file, the user's
+   rule 2026-12-13: the harness's per-session `session.txt` archive was
+   merged back in and deleted).  It records what is done, verified, and
+   the traps already debugged, oldest first.  **Append a summary of
    every batch you complete** (what changed, how it was verified, new
-   harness gotchas).  NOTE (2026-12-13, the harness file rename): the
-   OpenCode harness ARCHIVES older memory into `.opencode/session.txt`
-   and resets `opencode.txt` to empty per session — BOTH files are part
-   of the record and BOTH are tracked; if `opencode.txt` looks like it
-   lost history, read `session.txt` (and commit it).  A doc-only batch
-   once pushed the emptied stub by accident (commit 7d55125); the
-   archive went back into the repo right after.
+   harness gotchas).  GOTCHA: the OpenCode harness once emptied this
+   file per session (the archive incident, commit 7d55125) — if the
+   file looks emptied, recover the memory from git history and keep
+   ONE file.
 2. **Both manuals** (console: two OCR transcriptions, neither is
    authoritative alone — cross-check them; sometimes one is more clear
    and/or exhaustive; the second manual's error tables are the cleanest):
