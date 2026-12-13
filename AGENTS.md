@@ -5,6 +5,35 @@ first issue November 8, 1982), written in **pure C89** with curses.
 Fidelity is the product: behavior, layout, keystrokes and message strings
 follow the original. Read this file before changing anything.
 
+# Agent Workflow
+
+## Plan Mode
+
+When operating in Plan mode:
+
+- Analyze the requirements and existing implementation.
+- Inspect source files, documentation and dependencies.
+- Use shell commands and web research as necessary.
+- Evaluate architecture, portability and compatibility.
+- Develop a detailed implementation plan.
+- Do not modify the project tree under any circumstances.
+- Do not use shell commands to modify project files.
+- Do not delegate file modifications to subagents.
+- Do not install dependencies or commit changes.
+- Wait for the user to switch to Build mode before
+  implementing any changes.
+
+## Build Mode
+
+When operating in Build mode:
+
+- Implement the agreed implementation plan.
+- Modify source files as necessary.
+- Compile, test and debug the implementation.
+- Follow existing coding conventions.
+- Resolve implementation problems independently.
+- Report changes and verification results.
+
 ## Read first
 
 1. `.opencode/opencode.txt` — session memory. It records what is done,
