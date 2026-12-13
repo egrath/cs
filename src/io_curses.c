@@ -134,6 +134,20 @@ void cs_io_putc_attr(int y, int x, int ch, int attr)
     mvaddch(y, x, (chtype) (unsigned char) ch | attr_map(attr));
 }
 
+void cs_io_puts_attr(int y, int x, const char *s, int n, int attr)
+{
+    if (y < 0 || y >= CS_LINES || x < 0 || x >= CS_COLS || n <= 0) return;
+    if (n > CS_COLS - x) n = CS_COLS - x;   /* clip at the right edge */
+    if (n <= 0) return;
+    if (attr == CS_ATTR_NORMAL) {
+        mvaddnstr(y, x, (char *) s, n);
+    } else {
+        attron(attr_map(attr));
+        mvaddnstr(y, x, (char *) s, n);
+        attroff(attr_map(attr));
+    }
+}
+
 void cs_io_puts(int y, int x, const char *s)
 {
     if (y < 0 || y >= CS_LINES) return;

@@ -44,6 +44,7 @@ void cs_io_init(void);          /* terminal in, modes, cursor style */
 void cs_io_done(void);          /* endwin */
 void cs_io_move(int y, int x);
 void cs_io_putc_attr(int y, int x, int ch, int attr);   /* clipped */
+void cs_io_puts_attr(int y, int x, const char *s, int n, int attr);
 void cs_io_puts(int y, int x, const char *s);
 void cs_io_clr_eol(void);       /* at the cursor */
 void cs_io_clear(void);         /* the whole screen (the help pages) */

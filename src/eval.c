@@ -27,6 +27,10 @@ void cs_mark_sheet_change(void)
  * fires between every pass, so a runaway iteration is always
  * interruptible). */
 #define CS_MAX_PASSES 1000000
+/* the settle loop repaints every CS_REPAINT_EVERY-th changed pass
+ * (plus the final state) - a VAX pays ~400 ms of SMG$PUT_CHARS per
+ * grid paint; the ESC poll stays per pass (the interrupt untouched) */
+#define CS_REPAINT_EVERY 16
 
 /* re-evaluate a single numeric cell (input-formula cells excluded) */
 /* error-cell queue: filled by the last Recalculate, in the same order
@@ -288,15 +292,17 @@ void cs_recalc_limit_reset(void)
 void cs_run_recalc_passes(int always_one)
 {
     int pass, iterating = 0;
+    int unpainted;              /* changed passes since the last paint */
     cs_limit_hit = 0;
     cs_recalc_last_passes = 0;
     if (!always_one && !cs_recalc_requested) return;
     cs_recalc_requested = 0;
     cs_eval_aborted = 0;
     cs_kb_nodelay_set(1);               /* non-blocking ESC polls */
+    unpainted = 0;
     for (pass = 1; pass <= CS_MAX_PASSES; pass++) {
         int ch;
-        if (iterating)
+        if (iterating && (pass % CS_REPAINT_EVERY) == 1)
             cs_msg("Calculating ... (pass %d)", pass);
         cs_sheet_changed = 0;
         recalc_pass();
@@ -308,12 +314,20 @@ void cs_run_recalc_passes(int always_one)
         if (!iterating && !cs_sheet_changed) break;   /* plain ;R: one pass */
         iterating = 1;
         if (!cs_sheet_changed) break;                 /* stabilized */
-        /* the user watches the iteration: repaint the window with the
-         * current values, then put the pass status back (the status
-         * rows are untouched - only the grid changed) */
-        cs_touch(CS_D_GRID);
-        cs_paint();
-        cs_msg("Calculating ... (pass %d)", pass);
+        unpainted = 1;
+        /* the user watches the iteration - but NOT per pass: a VAX
+         * pays ~400 ms of SMG$PUT_CHARS per grid paint, and a machine
+         * run of 11511 passes was ~an hour of repaint alone.  The
+         * repaint batches to every CS_REPAINT_EVERY-th pass (plus the
+         * final state after the loop) - the live-watch feature stays,
+         * the pacing changes (flagged, user-approved 2026-12-13).
+         * The ESC poll stays PER PASS - the interrupt is untouched. */
+        if ((pass % CS_REPAINT_EVERY) == 0) {
+            cs_touch(CS_D_GRID);
+            cs_paint();
+            cs_msg("Calculating ... (pass %d)", pass);
+            unpainted = 0;
+        }
         ch = cs_getch_nodelay();        /* non-blocking: ERR when idle */
         if (ch == 27) {
             cs_msg("User interrupted execution");
@@ -322,6 +336,13 @@ void cs_run_recalc_passes(int always_one)
         if (ch >= 0) cs_io_unread_key(ch);     /* a non-ESC key stays queued */
     }
     cs_kb_nodelay_set(0);
+    /* the machine's FINAL state always paints - every exit path
+     * (the settle, the ESC, the limit): the batched passes may have
+     * left the grid stale */
+    if (iterating && unpainted) {
+        cs_touch(CS_D_GRID);
+        cs_paint();
+    }
     /* the executed pass count (at the cap exit the for-loop has
      * already incremented past the limit) */
     cs_recalc_last_passes = (pass > CS_MAX_PASSES) ? pass - 1 : pass;

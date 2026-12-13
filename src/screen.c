@@ -112,10 +112,9 @@ static void cchr(int y, int x, char ch)
 
 static void cputa(int y, int x, const char *s, int attr)
 {
-    while (*s && x < cs_scrw()) {
-        cs_io_putc_attr(y, x, *s, attr);
-        s++; x++;
-    }
+    int len = 0;
+    while (s[len] != '\0' && x + len < cs_scrw()) len++;
+    if (len > 0) cs_io_puts_attr(y, x, s, len, attr);
 }
 
 static void cput(int y, int x, const char *s)
@@ -125,10 +124,18 @@ static void cput(int y, int x, const char *s)
 
 static void cputn(int y, int x, const char *s, int n)
 {
-    while (n-- > 0) {
-        char ch = *s ? *s++ : ' ';
-        cs_io_putc_attr(y, x, ch, CS_ATTR_NORMAL);
-        x++;
+    int len = 0;
+    while (len < n && s[len] != '\0') len++;
+    if (len > 0) cs_io_puts_attr(y, x, s, len, CS_ATTR_NORMAL);
+    if (n > len) {                      /* the pad run: spaces */
+        char pad[CS_MAX_W + 2];
+        int i, m = n - len;
+        for (i = 0; i < (int) sizeof(pad); i++) pad[i] = ' ';
+        while (m > 0) {
+            int k = (m > (int) sizeof(pad)) ? (int) sizeof(pad) : m;
+            cs_io_puts_attr(y, x + len, pad, k, CS_ATTR_NORMAL);
+            len += k; m -= k;
+        }
     }
 }
 
@@ -247,16 +254,11 @@ static int row_line(int row)
  * change set only. */
 static void blank_line(int y)
 {
-    char wipe[128];
-    int w = cs_scrw(), x = 0, k;
+    static char wipe[256];
+    int w = cs_scrw(), k;
     if (y < 0 || y >= CS_LINES) return;
     for (k = 0; k < (int) sizeof(wipe); k++) wipe[k] = ' ';
-    while (x < w) {
-        int n = w - x;
-        if (n > (int) sizeof(wipe)) n = (int) sizeof(wipe);
-        cputn(y, x, wipe, n);
-        x += n;
-    }
+    cs_io_puts_attr(y, 0, wipe, w, CS_ATTR_NORMAL);
 }
 
 /* top menu: five lines, verbatim from the CalcStar screen mask */

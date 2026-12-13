@@ -215,6 +215,9 @@ extern int lib$enable_ctrl (unsigned long *, unsigned long *);
 
 /* ============ the SMG objects and the driver state ============ */
 
+static struct dsc$descriptor_s ttdev_d = { 12, DSC$K_DTYPE_T,
+    DSC$K_CLASS_S, "SYS$COMMAND:" };    /* the INTERACTIVE terminal
+                                           (the length: 12 chars) */
 static unsigned long pbid;              /* the pasteboard */
 static unsigned long kbid;              /* the virtual keyboard */
 static unsigned long dspid;             /* the ONE fullscreen display */
@@ -372,6 +375,9 @@ static int kbd_eof (unsigned long status)
 
 /* ============ the cs_io_ surface ============ */
 
+static void put_chars(int y, int x, const char *s, int len,
+    unsigned long rend);
+
 void cs_io_init(void)
 {
     unsigned long rows, cols, status;
@@ -384,7 +390,12 @@ void cs_io_init(void)
     status = lib$disable_ctrl (&mask, &ctrl_saved);
     if (!(status & 1)) the_fatal ("lib$disable_ctrl", status);
     ctrl_disabled = 1;
-    status = smg$create_pasteboard (&pbid, 0, &rows, &cols);
+    /* the pasteboard goes to SYS$COMMAND (the interactive terminal)
+     * EXPLICITLY: the omitted device argument defaults to SYS$OUTPUT,
+     * and a redirected SYS$OUTPUT (a benchmark's DEFINE/USER) handed
+     * SMG a non-terminal and the pasteboard creation wedged (the
+     * user's VAX benchmark report, 2026-12-13) */
+    status = smg$create_pasteboard (&pbid, &ttdev_d, &rows, &cols);
     if (!(status & 1)) the_fatal ("smg$create_pasteboard", status);
     pb_ok = 1;
     CS_COLS = (int) cols;
@@ -431,37 +442,21 @@ void cs_io_move(int y, int x)
 
 void cs_io_putc_attr(int y, int x, int ch, int attr)
 {
-    static struct dsc$descriptor_s d;
-    static char one[1];
-    unsigned long rend, row, col, status;
-
-    if (y < 0 || y >= CS_LINES || x < 0 || x >= CS_COLS) return;
-    if (!dsp_ok) return;
+    char one[1];
     one[0] = (char) ch;
-    d.dsc$w_length = 1;
-    d.dsc$b_dtype = DSC$K_DTYPE_T;
-    d.dsc$b_class = DSC$K_CLASS_S;
-    d.dsc$a_pointer = one;
-    row = (unsigned long) (y + 1);      /* SMG counts from 1 */
-    col = (unsigned long) (x + 1);
-    rend = (attr == CS_ATTR_REVERSE) ? SMG$M_REVERSE : 0;
-    status = smg$put_chars (&dspid, &d, &row, &col, 0, &rend, 0, 0);
-    (void) status;                      /* best effort: a failed cell
-                                         * write surfaces at the flush */
+    put_chars (y, x, one, 1,
+        (attr == CS_ATTR_REVERSE) ? SMG$M_REVERSE : 0);
 }
 
-void cs_io_puts(int y, int x, const char *s)
+static void put_chars(int y, int x, const char *s, int len,
+    unsigned long rend)
 {
     static struct dsc$descriptor_s d;
-    unsigned long rend, row, col, status;
-    int len, avail;
+    unsigned long row, col, status;
 
+    if (!dsp_ok || len <= 0) return;
     if (y < 0 || y >= CS_LINES || x < 0 || x >= CS_COLS) return;
-    if (!dsp_ok) return;
-    len = 0;
-    while (s[len] != '\0') len++;       /* strlen without the include */
-    avail = CS_COLS - x;                /* clip at the display edge */
-    if (len > avail) len = avail;
+    if (len > CS_COLS - x) len = CS_COLS - x;   /* the display edge */
     if (len <= 0) return;
     d.dsc$w_length = (unsigned short) len;
     d.dsc$b_dtype = DSC$K_DTYPE_T;
@@ -469,9 +464,21 @@ void cs_io_puts(int y, int x, const char *s)
     d.dsc$a_pointer = (char *) s;
     row = (unsigned long) (y + 1);
     col = (unsigned long) (x + 1);
-    rend = 0;                           /* the help pages: no attribute */
     status = smg$put_chars (&dspid, &d, &row, &col, 0, &rend, 0, 0);
     (void) status;
+}
+
+void cs_io_puts_attr(int y, int x, const char *s, int n, int attr)
+{
+    put_chars (y, x, s, n,
+        (attr == CS_ATTR_REVERSE) ? SMG$M_REVERSE : 0);
+}
+
+void cs_io_puts(int y, int x, const char *s)
+{
+    int len = 0;
+    while (s[len] != '\0') len++;
+    put_chars (y, x, s, len, 0);        /* the help pages: no attribute */
 }
 
 void cs_io_clr_eol(void)
