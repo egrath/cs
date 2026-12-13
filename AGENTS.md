@@ -2427,7 +2427,12 @@ Two user issues, one crash class and one misleading string:
 | file | responsibility |
 |---|---|
 | `src/num.c/h` | BCD engine: Csn type, add/sub/mul/div/scale, parse/canon/fixed/sci formats, pow, trig (radians; inverse trig at 38 digits), ln/exp/log/sqrt, round_at |
-| `src/parser.c` | expression grammar: numbers, refs/ranges, `SUM/CNT/AVG/MAX/MIN`, math+linear functions, conditionals, `%` postfix, `**`, `\` comments |
+| `src/parser.c` | expression grammar: numbers, refs/ranges, `SUM/CNT/AVG/MAX/MIN`, math+linear functions, conditionals, `%` postfix, `**`, `\` comments; routes the function libraries to the fn_*.c group files |
+| `src/val.h` | the expression module's PRIVATE substrate (Val/P/CsAgg/FnId, the shared helpers) — parser.c + fn_*.c only |
+| `src/fn_math.c` | the scalar/trig/discrete/random/fuzzy-atom function library |
+| `src/fn_stats.c` | the streaming aggregates, median/percentile, regression, correlation |
+| `src/fn_eng.c` | CONV's unit table, ROOT, SPLINE/DIFF |
+| `src/tests.c` | the `--test` battery + the example builders (`--genbf`/`--genfractal`; the TESTMODE bucket item guards THIS file) |
 | `src/cells.c` | cell store, coords, ref scanners, `cs_fmt_num`, REGR state |
 | `src/eval.c` | `cs_recalc_*` (manual-only), commit path incl. `?` calculator, comments |
 | `src/screen.c` | layout, menu/status rows, `place_cursor`, prompts/messages |
@@ -2435,7 +2440,7 @@ Two user issues, one crash class and one misleading string:
 | `src/fileio.c` | CSD5 save/load/merge (version-in-the-magic, origin-anchored), CSV save/load, password dialogs, `cs_savename` |
 | `src/print.c` | reports to .TXT (typed name, or `.TXT` auto-extension), PRINTER = `CALCSTAR.PRN` spool, `>name` = `.DTA` records, display; page breaks |
 | `src/help.c` | help pages |
-| `src/cs.c` | key loop (arrows, `@` refs, errpend, the context-sensitive DEL), entry engine, `;` menu dispatch, CLI arg load (CSD + CSV dispatch), `--test`, the example builders (`bf_build`, `fractal_build`/`fd_mach`) with the `--genbf`/`--genfractal` genprobes |
+| `src/cs.c` | key loop (arrows, `@` refs, errpend, the context-sensitive DEL), entry engine, movement/scroll, `;` menu dispatch, CLI arg load (CSD + CSV dispatch), main |
 
 Build trees and tools: `Makefile` (OUTDIR-parameterized; `make gcc`
 builds with gcc-14 into build.gcc), `Makefile.wcc` (the OpenWatcom
@@ -2637,3 +2642,50 @@ helpers), all pty-verified against the user's exact traces:
   zero-warning; maxres --test 2,768,896 (inside the baseline range).
   THE USER TESTED THE BRANCH OK (2026-11-29) -> merged to master and
   pushed (the third batch through the branch rule).
+
+## THE MODULARIZE BATCH (user request, 2026-12-13, branch "modularize")
+
+The source tree split into smaller thematically-grouped files — PURE
+CODE MOTION (no behavior change; the pins are byte-identical):
+
+1. **THE MEMORY FILES MERGED (the user's rule: ONE session file)**:
+   the harness's per-session archive `.opencode/session.txt` (the
+   2026-11-30 split) is merged back into `.opencode/opencode.txt`
+   (the full 2857-line record + the live note) and session.txt is
+   DELETED; the Read-first section documents the one-file rule and
+   the recovery recipe (the harness once pushed the emptied stub —
+   commit 7d55125 — recover from git history and keep ONE file).
+2. **src/tests.c EXTRACTED from cs.c** (~4200 lines out; cs.c 4936
+   -> 665 lines): run_tests + the test helpers (ckc/cke/ckstr/setv/
+   tcell/tread/scrck/port_guards) + the example builders
+   (bf_build/fractal_build + fd_mach/fd_ref) moved; the cross-file
+   exports: cs_run_tests/cs_bf_build/cs_fractal_build (main's
+   --test/--genbf/--genfractal dispatch) and — because the scroll/
+   toggle PINS call them — cs_scroll_h/cs_scroll_v/cs_toggle_celltype
+   (the app's own movement/^ key call the same functions).  THIS
+   FILE is the deferred TESTMODE bucket item's guard target.
+3. **parser.c's function library -> THREE group files** (parser.c
+   4130 -> 1751): parse_primary's per-function if-blocks moved
+   VERBATIM (each owns a DISJOINT set of FN_ ids, so the extraction
+   is order-free) into fn_math.c (the scalar/trig switches, dB/
+   lerp/DIST, INVFACT/ISPRIME+EVEN/ODD, RAND/RANDF/SEED, the fuzzy
+   NOT/XOR; 887 lines), fn_stats.c (the streaming aggregates'
+   machinery + the SUM..STDEVP entry, MED/PCT/QUART/SUMPRODUCT,
+   REGR/CORR/RSQ/INTEG, SLOPE/PROJ/DEPD; 873 lines), fn_eng.c
+   (CONV's unit table, ROOT's capture/binding, DIFF/SPLINE; ~700
+   lines).  parser.c routes at ONE point after the name+'('
+   consumption (ps->p = q + 1 — THE TRAP: the route went before it
+   first and the dispatcher re-parsed the name token forever =
+   instant stack overflow in --test).  The private substrate header
+   src/val.h (Val/P/CsAgg/FnId + val_free/val_err/val_deref/
+   skip_ws/parse_numarg/parse_condexpr/csn_integer_part/
+   csn_to_long_val/cs_pair_parse/cs_pair_walk + the fuzzy/binding
+   externs) is NOT part of the cs_* public API.
+- THE MAKEFILES: all three (Makefile/Makefile.mingw/Makefile.wcc)
+  list the new sources; ultrix_check.sh globs src/*.c (automatic).
+- VERIFIED: --test ALL PASS byte-identical (pure motion); the
+  genprobes regenerate examples/brainf.csd + mandel.csd
+  BYTE-IDENTICAL (git diff empty); four compilers zero-warning; the
+  ULTRIX stub link OK; idle gate MATCH; renderer selftest clean;
+  maxres --test 2,572,288 (BELOW the 2,801,664 baseline — the
+  split's layout, in range).

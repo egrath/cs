@@ -2865,3 +2865,34 @@ PREVIOUS BATCH (5 items, verified):
   workflow (steps 1-7) and the branch rule continue to govern Build
   mode batches; doc-only changes still go straight to master.
 
+
+## THE MODULARIZE BATCH (user request, 2026-12-13, branch "modularize")
+- THE MEMORY: ONE file again (opencode.txt; session.txt merged in
+  and deleted — the user's rule; the Read-first section documents
+  the recovery recipe for the harness's emptied-file incident).
+- cs.c 4936 -> 665 lines: the --test battery + the example builders
+  moved to src/tests.c (exports: cs_run_tests/cs_bf_build/
+  cs_fractal_build/cs_scroll_h/cs_scroll_v/cs_toggle_celltype —
+  the last three because the PINS call them).  tests.c is the
+  TESTMODE bucket item's guard target.
+- parser.c 4130 -> 1751 lines: parse_primary's function blocks
+  moved VERBATIM to fn_math.c / fn_stats.c / fn_eng.c (disjoint
+  FN_ sets, order-free extraction; one routing point in
+  parse_primary AFTER the ps->p = q + 1 name+'(' consumption —
+  BEFORE it = infinite re-parse of the name token = instant stack
+  overflow, the batch's one runtime bug).  The private substrate
+  header src/val.h (Val/P/CsAgg/FnId + the shared helpers) — NOT
+  the cs_* public API.
+- THE EXTRACTION SCRIPT'S TRAPS (for the next split): (a) comment
+  ranges — a moved static's DOC COMMENT must move WITH it or the
+  orphaned `*`-continuation lines derail the parser (the root/
+  agg_item incidents); (b) boundary off-by-ones (the CORR/DIFF
+  split at 614/615, the SPLINE/INTEG at 700/701 — one line shifted
+  ate cs_pair_walk's closing `}`); (c) never sort TEXT pieces —
+  sort (position, text) pairs; (d) the routing anchor must be
+  searched INSIDE parse_primary (the FN_UNKNOWN line also exists
+  elsewhere).
+- MAKEFILES: all three list the new sources.  VERIFIED: --test
+  byte-identical, the genprobes' examples BYTE-IDENTICAL, four
+  compilers zero-warning, the ULTRIX link OK, idle gate MATCH,
+  maxres 2,572,288 (below the baseline, in range).

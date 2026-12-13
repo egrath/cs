@@ -16,10 +16,14 @@ OUTDIR  = build
 
 OBJS = $(OUTDIR)/num.o $(OUTDIR)/cells.o $(OUTDIR)/parser.o $(OUTDIR)/eval.o \
       $(OUTDIR)/screen.o $(OUTDIR)/command.o $(OUTDIR)/help.o \
-      $(OUTDIR)/fileio.o $(OUTDIR)/print.o $(OUTDIR)/cs.o
+      $(OUTDIR)/fileio.o $(OUTDIR)/print.o $(OUTDIR)/cs.o \
+      $(OUTDIR)/tests.o $(OUTDIR)/fn_math.o \
+      $(OUTDIR)/fn_stats.o $(OUTDIR)/fn_eng.o
 
 SRCS = src/num.c src/cells.c src/parser.c src/eval.c src/screen.c \
-      src/command.c src/help.c src/fileio.c src/print.c src/cs.c
+      src/command.c src/help.c src/fileio.c src/print.c src/cs.c \
+      src/tests.c src/fn_math.c src/fn_stats.c \
+      src/fn_eng.c
 
 $(OUTDIR)/calcstar: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDLIBS)

@@ -234,6 +234,10 @@ void   cs_set_errpend(int on);             /* main.c: sticky-message walker */
 
 void   cs_reg_reset(void);   /* zero the REGR() state */
 int    cs_commit_entry(int col, int rw, const char *entry);
+/* the --test battery and the example generators (tests.c) */
+void   cs_run_tests(void);
+void   cs_bf_build(const char *prog, const char *inp);
+void   cs_fractal_build(void);
 void   cs_fmt_num(const Csn *v, int width, int prec, int iserr, int notation,
                   char *buf, int bufn);
 void   cs_csv_num(const Csn *v, char *buf, int bufn);   /* CSV: 17 sig digits */
@@ -294,6 +298,11 @@ int    cs_del_scan(void);     /* consume the DEL key's ESC [ 3 ~; 1 =
 /* command.c */
 void   cs_command_menu(void);
 void   cs_lock_cmd(void);
+/* movement/scroll: the scroll rules are shared with the --test
+ * pins (tests.c) and the cell-type toggle with the ^ key + pins */
+void   cs_scroll_h(void);
+void   cs_scroll_v(void);
+void   cs_toggle_celltype(void);
 void   cs_lock_changed(int oldRows, int oldCols); /* the lock-change
                         window bookkeeping (save/restore + visibility) */
 void   cs_goto_cmd(void);

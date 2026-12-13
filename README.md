@@ -1739,12 +1739,17 @@ over-wide file refuses with `READ ERROR`, an over-budget one with
 | file          | role                                                   |
 |---------------|--------------------------------------------------------|
 | `src/cs.h`    | shared types, globals, prototypes                      |
+| `src/val.h`   | the expression module's PRIVATE substrate (Val/P/CsAgg/FnId + the shared helpers) — parser.c and the fn_*.c group files only |
 | `src/cells.c` | cell store, coordinate parse/format, ref shifting      |
-| `src/parser.c`| expression evaluator (cond, %, refs, ranges, functions)|
+| `src/parser.c`| expression grammar + evaluator core (cond, %, refs, ranges, VAL/REF/COLIDX/CHR/ORD), routes to the fn_*.c libraries |
+| `src/fn_math.c`| scalar/trig/discrete function library (+ random, ISPRIME, fuzzy atoms) |
+| `src/fn_stats.c`| streaming aggregates, median/percentile, regression, correlation |
+| `src/fn_eng.c`| unit conversion (CONV), root finding (ROOT), SPLINE/DIFF |
 | `src/eval.c`  | commit-entry, recalculation (L-R / T-B)                |
 | `src/screen.c`| renderer + all prompts (WordStar-style status lines)   |
 | `src/command.c`| `;` command set                                       |
 | `src/fileio.c`| save/load/merge, password dialog                       |
 | `src/print.c` | Print command, titles, segments, page breaks           |
 | `src/help.c`  | two help pages                                          |
-| `src/cs.c`     | key loop, entry engine, `--test` mode                   |
+| `src/tests.c` | the `--test` battery + the example builders (`--genbf`/`--genfractal`) |
+| `src/cs.c`    | key loop, entry engine, movement/scroll, main          |

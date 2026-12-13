@@ -9,11 +9,15 @@ LDFLAGS  = -bt=dos -l=dos4g
 
 OBJS = build.dos/num.obj build.dos/cells.obj build.dos/parser.obj build.dos/eval.obj &
        build.dos/screen.obj build.dos/command.obj build.dos/help.obj &
-       build.dos/fileio.obj build.dos/print.obj build.dos/cs.obj
+       build.dos/fileio.obj build.dos/print.obj build.dos/cs.obj &
+       build.dos/tests.obj build.dos/fn_math.obj &
+       build.dos/fn_stats.obj build.dos/fn_eng.obj
 
 SRCS = src/num.c src/cells.c src/parser.c src/eval.c &
        src/screen.c src/command.c src/help.c &
-       src/fileio.c src/print.c src/cs.c
+       src/fileio.c src/print.c src/cs.c &
+       src/tests.c src/fn_math.c src/fn_stats.c &
+       src/fn_eng.c
 
 all : build.dos/calcstar.exe
 
