@@ -334,7 +334,6 @@ void cs_toggle_celltype(void)
 void run_session(void)
 {
     int running = 1;
-    cs_io_init();
     edit_clear();
     redraw();
     /* the startup banner first: a CLI load then happens on top of it
@@ -409,16 +408,14 @@ void run_session(void)
             step_cursor(-1, 0); break;
         case 4:                        /* ^D right */
             step_cursor(1, 0); break;
-#ifdef KEY_UP
-        case KEY_UP:
+        case CS_KEY_UP:
             step_cursor(0, -1); break;
-        case KEY_DOWN:
+        case CS_KEY_DOWN:
             step_cursor(0, 1); break;
-        case KEY_LEFT:
+        case CS_KEY_LEFT:
             step_cursor(-1, 0); break;
-        case KEY_RIGHT:
+        case CS_KEY_RIGHT:
             step_cursor(1, 0); break;
-#endif
         case 26:                       /* ^Z col A next row (L-R mode)
                                           or row A next col (T-B mode) */
             if (dirTB) {
@@ -506,8 +503,7 @@ void run_session(void)
                 cs_touch(CS_D_CURSOR | CS_D_STATUS);
             }
             break;
-#ifdef KEY_DC
-        case KEY_DC:                   /* the keypad DEL */
+        case CS_KEY_DC:                /* the keypad DEL */
             /* the DEL key: CONTEXT-SENSITIVE (the user's design,
              * 2026-11-23, the same rule as the ESC [ 3 ~ scan
              * above): during an entry it ABORTS like ESC (the
@@ -528,7 +524,7 @@ void run_session(void)
             cs_mark_sheet_change();
             cs_touch(CS_D_GRID | CS_D_STATUS | CS_D_MENU);
             break;
-#endif
+
         case '"':
             /* '"': text-literal quote.  While entering it is just a
              * character (needed for conditional strings); the pending

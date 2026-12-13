@@ -898,7 +898,6 @@ int cs_get_key(void)
  * their prompt themselves (or via the next loop iteration). */
 int cs_was_resize(int ch)
 {
-#ifdef CS_KEY_RESIZE
     if (ch != CS_KEY_RESIZE) return 0;
     if (promptvis) {
         promptvis = 0;
@@ -908,10 +907,6 @@ int cs_was_resize(int ch)
         cs_draw();
     }
     return 1;
-#else
-    (void) ch;
-    return 0;
-#endif
 }
 
 int cs_prompt_char(const char *pr)
@@ -994,11 +989,8 @@ static int prompt_str_core(const char *pr, const char *dflt, char *out,
             out[maxlen - 1] = '\0';
             return (int) strlen(out);
         }
-        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127
-#ifdef CS_KEY_DC
-            || ch == CS_KEY_DC
-#endif
-           ) {
+        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127 ||
+            ch == CS_KEY_DC) {
             if (n > 0) buf[--n] = '\0';
             continue;
         }
@@ -1106,26 +1098,21 @@ int cs_prompt_coord(const char *pr, const char *dflt, char *out,
             }
             continue;
         }
-#ifdef KEY_UP
-        if (ch == KEY_UP || ch == KEY_DOWN ||
-            ch == KEY_LEFT || ch == KEY_RIGHT) {
-            if (ch == KEY_UP) cs_move_cursor(0, -1);
-            else if (ch == KEY_DOWN) cs_move_cursor(0, 1);
-            else if (ch == KEY_LEFT) cs_move_cursor(-1, 0);
+        if (ch == CS_KEY_UP || ch == CS_KEY_DOWN ||
+            ch == CS_KEY_LEFT || ch == CS_KEY_RIGHT) {
+            if (ch == CS_KEY_UP) cs_move_cursor(0, -1);
+            else if (ch == CS_KEY_DOWN) cs_move_cursor(0, 1);
+            else if (ch == CS_KEY_LEFT) cs_move_cursor(-1, 0);
             else cs_move_cursor(1, 0);
             cs_draw();
             continue;
         }
-#endif
         if (ch == 5) { cs_move_cursor(0, -1); cs_draw(); continue; }
         if (ch == 24) { cs_move_cursor(0, 1); cs_draw(); continue; }
         if (ch == 19) { cs_move_cursor(-1, 0); cs_draw(); continue; }
         if (ch == 4) { cs_move_cursor(1, 0); cs_draw(); continue; }
-        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127
-#ifdef CS_KEY_DC
-            || ch == CS_KEY_DC
-#endif
-           ) {
+        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127 ||
+            ch == CS_KEY_DC) {
             if (n > 0) buf[--n] = '\0';
             continue;
         }
