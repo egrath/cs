@@ -2762,9 +2762,15 @@ WINDOW, a chtype, an A_* attribute or a KEY_* code.
 - VERIFIED: --test ALL PASS; idle gate MATCH (byte-identical);
   renderer selftest clean; four compilers zero-warning; the ULTRIX
   stub link OK; the bench in the diff-painted range; the pty
-  functional probe (the formula entry + ;W).  THE USER TESTED THE
-  BRANCH OK (2026-12-13: arrows fixed, "looks good") -> merged to
-  master and pushed (the fifth batch through the branch rule).
+  functional probe (the formula entry + ;W).  THE FRAME-IDENTITY
+  HARNESS: 16/16 checkpoints IDENTICAL vs the rebuilt reference
+  worktree (the branch-point build; the first run's "FAILS: 16"
+  was BOGUS - /tmp/cs_ref had been wiped with /tmp and the
+  comparison ran against an empty reference - the worktree is
+  recreatable from git: git worktree add /tmp/cs_ref <the branch
+  point>).  THE USER TESTED THE BRANCH OK (2026-12-13: arrows
+  fixed, "looks good") -> merged to master and pushed (the fifth
+  batch through the branch rule).
 
 ## THE VMS BACKEND (user request, 2026-12-13, branch "vmsio")
 

@@ -2961,3 +2961,9 @@ PREVIOUS BATCH (5 items, verified):
   TextStar's other machine) — cc (clang) does both passes.
 - THE CORE UNTOUCHED (purely additive; --test re-verified).  The
   branch awaits the VAX build (the branch rule).
+- THE FRAME-IDENTITY HARNESS (the io-backend batch's render gate):
+  16/16 checkpoints IDENTICAL (the run covered the arrow fix; the
+  first run's "FAILS: 16" was BOGUS - the reference worktree
+  /tmp/cs_ref had been wiped with /tmp and compared against an
+  EMPTY reference; recreated with git worktree add /tmp/cs_ref
+  <the branch point> + make).
