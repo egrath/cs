@@ -2967,3 +2967,14 @@ PREVIOUS BATCH (5 items, verified):
   /tmp/cs_ref had been wiped with /tmp and compared against an
   EMPTY reference; recreated with git worktree add /tmp/cs_ref
   <the branch point> + make).
+- THE FIRST VAX LINK (2026-12-13): 3 undefined symbols
+  (cs_run_tests/cs_bf_build/cs_fractal_build) — MY RECIPE BUG: the
+  $ CC line had TESTS but the $ LINK line omitted it, and the
+  "TESTS optional" note was WRONG (main references the three
+  symbols unconditionally; a tests-free image = the TESTMODE
+  bucket item: guard main's dispatch).  The header recipe fixed
+  (TESTS in the link + the buildno.h hand-creation note — the user
+  created it by hand: the generated banner header does not exist
+  on the VAX).  Also the user's link line listed HELP twice
+  (MULDEF warning, harmless) — the corrected line in the header.
+  buildno.h: one line, #define CS_BUILDNO <n>.

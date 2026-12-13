@@ -2814,10 +2814,18 @@ fullscreen virtual display (no window set, no prompt overlay).
   VMS_SMG_USE_DEC_HEADERS opts into <smg$routines.h> when the
   install provides it.
 - THE BUILD RECIPE (the file header; by hand on the VAX): $ CC the
-  core sources + IO_VMS, then $ LINK with a CS.OPT/OPTIONS carrying
-  SYS$LIBRARY:SMGSHR.EXE/SHARE — a shareable image CANNOT sit in
-  the LINK input list (TextStar-verified); smgtrm.h does not exist
-  on the install (smgdef.h carries the TRM codes).
+  core sources + IO_VMS **+ TESTS**, then $ LINK — and TESTS IS
+  REQUIRED IN THE LINK: main() references cs_run_tests/
+  cs_bf_build/cs_fractal_build and they live in TESTS.OBJ (the
+  modularize split); the recipe's first pass omitted TESTS and the
+  user's first VAX link reported exactly those three undefined
+  symbols.  A tests-free image needs main()'s test/gen dispatch
+  guarded — the deferred TESTMODE bucket item.  buildno.h (the
+  GENERATED banner header) does not exist on the VAX: create it by
+  hand, one line (#define CS_BUILDNO <n>) — the user did.  The
+  CS.OPT/OPTIONS carrying SYS$LIBRARY:SMGSHR.EXE/SHARE is the only
+  way to name a shareable image (TextStar-verified); smgtrm.h does
+  not exist on the install (smgdef.h carries the TRM codes).
 - THE LOCAL GATE: tests/vms_check.sh — the stub compile + the FULL
   LINK with io_vms.o INSTEAD of io_curses.o + the no-op SMG library
   (tests/vms-stubs: the DEC-shaped stub headers copied from

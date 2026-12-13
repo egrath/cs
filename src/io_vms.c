@@ -91,11 +91,21 @@
  *         $ CC CS, SCREEN, COMMAND, EVAL, FILEIO, PRINT, HELP, -
  *              CELLS, PARSER, FN_MATH, FN_STATS, FN_ENG, NUM, TESTS
  *         $ LINK CS,IO_VMS,SCREEN,COMMAND,EVAL,FILEIO,PRINT,HELP,-
- *             CELLS,PARSER,FN_MATH,FN_STATS,FN_ENG,NUM,-
+ *             CELLS,PARSER,FN_MATH,FN_STATS,FN_ENG,NUM,TESTS,-
  *             CS.OPT/OPTIONS
- *     (TESTS optional - the --test battery; omit it and its object
- *     from the link for a smaller image.)  CS.OPT (tree root, one
- *     line) MUST carry the shareable image:
+ *     TESTS IS REQUIRED IN THE LINK (the first VAX link proved it
+ *     the hard way): main() in CS references cs_run_tests
+ *     (--test) and cs_bf_build/cs_fractal_build (--genbf/
+ *     --genfractal), and all three live in TESTS.OBJ since the
+ *     modularize batch.  A tests-free image needs main()'s test/
+ *     gen dispatch guarded - the deferred TESTMODE bucket item.
+ *     (First-pass link recipe MISSED TESTS and the first VAX link
+ *     reported exactly those three undefined symbols.)
+ *     buildno.h: the GENERATED header the core includes (the
+ *     startup banner's build number) does not exist on the VAX -
+ *     create it by hand next to the sources, one line:
+ *         #define CS_BUILDNO <n>
+ *     CS.OPT (tree root, one line) MUST carry the shareable image:
  *         SYS$LIBRARY:SMGSHR.EXE/SHARE
  *     A shareable image CANNOT sit in the LINK input list itself:
  *     the linker parses it as an object module there and rejects it
