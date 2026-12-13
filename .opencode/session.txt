@@ -1,0 +1,2857 @@
+## BATCH (branch "DOS" -> to be merged): the sparse cell store (2026-11-14):
+- USER: implement the sparse storage (planned for real-mode DOS,
+  retargeted: a 386 in protected mode under a DOS4GW extender, 32
+  bit); CS_BUDGET 2000 -> 4000 (user decision, flagged).  The branch
+  "DOS" from master.
+- THE ENGINE (cells.c): chunked pool (250 slots/chunk, 16 chunks,
+  ~25 KiB each — the 64 KiB rule kept as a --test pin) + a per-row
+  sorted index ({u8 col, u16 ref} entries; ≤ budget*4 bytes total) +
+  Cell gained u8 col,row.  API: cs_getcell / cs_alloc_cell /
+  cs_free_cell_at / cs_relink_cell / cs_next_cell / cs_clear_all;
+  cs_cell RETIRED — every one of ~250 call sites converted explicitly
+  (the compiler drove the audit).  --test reads = tread (absent
+  reads as empty), seeds = tcell (alloc-or-die).
+- BUGS CAUGHT DURING THE CONVERSION: (1) recalc_pass's 32,385
+  coordinate walk became a binary-search-per-cell — the pass cap
+  HUNG for minutes; fixed with the per-pass precollected list
+  (row-major; qsort column-major for T-B; mid-pass SET-created cells
+  are inert that pass).  (2) my first save-loop rewrite never
+  advanced the scan column — cs_save hung writing one cell (found
+  via lldb attach: the loop in wr16).  (3) the tread blanket
+  conversion broke the test SEEDING sites (writes into the static
+  empty cell) — 7 round-trip failures; fixed by converting the
+  write-target sites to tcell (the write-detection heuristics missed
+  some: cc1/cc2/cc3 and the form-flag seeds — fixed by hand).
+- VERIFIED: --test 401 ok incl. the pool-math/chunk guards; the idle
+  gate EXACT; examples/brainf.csd loads, runs 1768 live passes,
+  "Hello World!" in S7.  The CSD format is untouched (the file is
+  byte-identical in spirit; no regeneration needed).
+
+## BATCH (branch "DOS", follow-up 10): the fill copy (2026-11-14):
+- USER SPEC: a straight range->range copy asks "F)ill or
+  D)estination" (the last question); D = the current single copy,
+  F = copy to all the cells between the source and the target (the
+  mirrored directions confirmed).  The fill = the source TILED and
+  re-shifted at every intermediate distance, evaluated
+  nearest-first (the chains: +A1+1 -> 3..10; +B1+2 -> 6..20).
+- IMPLEMENTED: the F/D prompt in copy_cmd (after R/N; ESC cancels;
+  other keys re-prompt; the condition: sw*sh > 1 AND the same
+  column span OR the same row span) + cs_fill_block (exported) with
+  the tiling helper fill_one (the source cell at (distance mod the
+  dimension), the shift from that cell; the negative modulo
+  adjusted for the up/left fills).  BUGS IN MY FIRST VERSION: the
+  snapshot indexed tmp[col][row] AND past the 1-row snapshot
+  (the crash) -> the tiling helper; a redundant loop-condition
+  probe double-filled one cell (cleaned).
+- PINS: the vertical fill (3..10/6..20), the horizontal fill
+  (3..6/6..12), the mirrored fill up, the D-answer single (the
+  existing pins).  pty: the user's exact vertical grid.
+  VERIFIED: --test 431 ok; the idle gate EXACT.
+
+## BATCH (branch "printfix"): the print fix (2026-11-16):
+- USER: the 2x2 sheet printed with a title showed the first row
+  DUPLICATED as an indented "heading" line.
+- DIAGNOSIS: the fix=1 default applied the fix-ordinates behavior to
+  the A1 corner (the prompt is skipped for A1, so the implicit
+  answer should be NO) - the heading line rendered row r1's cells,
+  and every data line carried the 6-space ordinate margin.
+- DONE: fix = 0 default + the explicit noord = (c1==0 && r1==0): the
+  A1 print emits NO ordinates line and an empty label margin.  The
+  fix=1 semantics for the non-A1 corners untouched.
+- THE PTY DEBUGGING NOTE: the commit keeps the cursor (the naive
+  typing replaced A1); the arrow escapes leaked into entries; the
+  title loop breaks on an EMPTY first title (the 
+ before the TEST
+  landed it in the sheet) - all script bugs.  The flow verified:
+  the fix prompt appears for the non-A1 corners.
+- VERIFIED: --test 895 ok; the pty shows the user's EXACT expected
+  output (TEST / the two plain rows / the trailer); the idle gate
+  EXACT.
+
+## BATCH (branch "finalfix" -> merged to master): the final batch merged (2026-11-16):
+- USER approved; merged fast-forward to master (5cfedcc), pushed, the
+  branch deleted (local + origin).  Post-merge gates: --test 899 ok,
+  build.count 264, the idle gate EXACT.  README updated (the
+  full-precision record layout, the DEL key in the Keys table, the
+  load-origin adjust in the file-format section).  THE REVIEW ROUNDS
+  ARE COMPLETE: 24 findings across 5 review batches + the memory/
+  numerical/safety/engine batches - all on master with 899 pins.
+
+## BATCH (branch "finalfix"): the final batch (2026-11-16):
+- USER: the load-origin refs, the full-precision CSD, the dynamic
+  error queue, -lm, the DEL key, the GCC-14 warnings.
+- DONE: the load adjusts each formula by the file's offset (the
+  copy semantics); the CSD record writes ndig variable digit bytes
+  (the loader reads the variable count - the old files unchanged);
+  the error queue reallocs (64 doubling); -lm gone; KEY_DC = ";D E";
+  cs_coord_str composed at all 8 sprintf sites (zero gcc-14
+  warnings).  THE PIN TRAPS: the self-referencing +B2*2 doubles per
+  pass (1000 = the canon of 100); nd[0]-as-value; the load clears
+  the sheet (the target data must be in the file); the engine's own
+  40-digit parse truncates a 41-digit literal (the pin compares the
+  PARSED value).
+- VERIFIED: --test 899 ok; zero gcc-14 warnings; the pty DEL flow;
+  the idle gate EXACT.
+
+## BATCH (branch "safetyfix"): the memory-safety batch (2026-11-16):
+- USER: print_render's unbounded strres; csn_fmt_sci/cs_fmt_num's
+  buffer sizes; cs_msg's vsprintf (the ~253-char dependency list
+  falsified the by-analysis bound); the loader's unvalidated widths;
+  cs_parse_coord's row wrap; factf_recompute (already fixed); the
+  printer's line[256] with an unbounded width; the RFC-4180 CSV
+  (the user chose RFC style); the truncate-before-input print open.
+- DONE: print_render's strres bounded to the width; csn_fmt_sci
+  self-bounds (the frac reduced to fit bufn; the 64-byte temp
+  truncates safely at width 63, verified with the poisoned guard);
+  cs_msg_vfmt (the C89 bounded formatter: %s/%d with checked copies)
+  in cs_msg/cs_msg_plain; the loader clamps the widths 3..63 and the
+  prec to CS_MAX_P; cs_parse_coord rejects >3 row digits; the
+  printer's width clamps at 240; the fopen LAST (the pty proof: the
+  cancelled print left the file PRECIOUS); the CSV quoting (the
+  text values quoted, the internal quotes doubled).
+- THE PTY GOTCHA: the print dialog needs FOUR returns (the file,
+  both corners, the form length) - the form editor silently ate the
+  mis-timed y/n keystroke, looking exactly like a hang.
+- VERIFIED: --test 895 ok; the idle gate EXACT; the CSV and the
+  cancel flows pty-verified.
+
+## BATCH (branch "memfix2" -> merged to master): the memory batch merged (2026-11-16):
+- USER approved; merged fast-forward to master (54e03b4), pushed,
+  the branch deleted (local + origin).  NOTE: the merge carried the
+  eng-numfix commit too (the fast-forward spanned both branches'
+  histories).  Post-merge gates: --test 892 ok, build.count 234,
+  the idle gate EXACT.
+
+## BATCH (branch "memfix2"): the memory batch (2026-11-16):
+- USER: (A) the regression arrays (already gone); (B) SPLINE's flat
+  SPLINE_MAX allocation; (C) the dense clone snapshot (3.6 MB) + the
+  clone-leak; (D) empty slots draining the pool (the ?-calculator
+  commit, failed SETs); (E) cs_relink_cell's realloc destroying the
+  source.
+- DONE: (B) the counting pass -> the exact allocation; (C) the
+  sparse snapshot ({rc,rr,Cell}, binary search, the n=-1/n=0
+  signals) + the fill's snapshot REMOVED entirely (its writes never
+  touch the source block) + the clone-leak fix (the current entry's
+  strdup'd fields freed); (D) cs_release_if_empty at the commit and
+  the SET failure exits (the preferred option - no second counter);
+  (E) the reserve-first relink returning int + the guarded callers
+  (the shifts stop with MEMORY IS TOO LOW; the swap aborts) + the
+  copy's net-growth budget pre-check.
+- MY PIN BUGS: the seed overflowed the 255-row sheet, the budget
+  seed left no room for the sources (3997+2), a duplicated broken
+  pin block.
+- VERIFIED: --test 892 ok; the pty shows the ?-commit leaving no
+  slot (Room for 4000 entries); the idle gate EXACT.
+
+## BATCH (branch "eng-numfix"): the numerical-engine fixes (2026-11-16):
+- USER: POW (negative bases fail for integer exponents > 64), LCM
+  (opposite signs error), ROUND/TRUNC (overflow on representable
+  results), EVEN/ODD (the long conversion), csn_parse (malformed
+  exponents + the UBSan accumulator overflow at num.c:372), the
+  long portability audit, CORR/REGR (the raw-sum cancellation).
+- DONE: POW = BCD binary squaring (exact, no threshold, the sign by
+  the parity); LCM/GCD = the BCD euclid with the absolute values;
+  ROUND/TRUNC = the identity shortcut (the last digit's place >=
+  |dd|); EVEN/ODD = the last-digit parity (the mantissa-omits-zeros
+  trap: exp10 > ndig -> the last digit is 0); csn_parse = the
+  malformed-exponent rejection + the bounded accumulator (zero
+  UBSan errors); csn_int_val's 9-digit pre-check + csn_to_long_val's
+  checked loop (atol gone); CORR/RSQ/REGR = the two-pass centered
+  form.  1E+999 is out of range (the pin uses 9.9E+998).
+- VERIFIED: --test 886 ok; zero UBSan runtime errors; the pty shows
+  the exact 31-digit 2^100; the idle gate EXACT.
+
+## BATCH (branch "bugfix-alloc" -> merged to master): the bugfix batch merged (2026-11-16):
+- USER approved; merged fast-forward to master (9bbe942), pushed,
+  the branch deleted (local + origin).  THE BATCH: 8 review fixes in
+  9 commits - the alloc round trip, the password probe offset, the
+  copy policy, the sort comparator + the range remap, dep '&', the
+  REF policy, the three factorial fixes, the regression state.
+  Post-merge gates: --test 854 ok, build.count 203, the idle gate
+  EXACT.
+
+## BATCH (branch "bugfix-alloc", follow-up 5): the regression state (2026-11-16):
+- USER: (1) the regression snapshot survived cs_clear_all/loads/
+  failed REGR attempts (SLOPE() served stale results); (2) the 512
+  cap silently truncated; (3) gInd/gDep were write-only dead arrays.
+- DONE: cs_reg_reset at THREE sites (cs_clear_all, the merge
+  branch, the REGR dispatch entry - the state rebuilds on success,
+  a failure leaves it empty); gInd/gDep/REGR_MAX deleted (the sums
+  run unconditionally; ~53 KB BSS back).  THE CAP WAS UNREACHABLE
+  (the 1-D constraint bounds a vertical REGR at 255 rows - my
+  600-observation pin was impossible; 255 is the legal max).  The
+  manual's snapshot semantics preserved (edits don't invalidate;
+  the sort leaves SLOPE() intact - order-independent sums).
+- MY PIN BUGS: the save range missed rows 4-5; the 600-pin; the
+  canon of 257 (E+3).
+- VERIFIED: --test 854 ok; the idle gate EXACT.
+
+## BATCH (branch "bugfix-alloc", follow-up 4): the factorial fixes (2026-11-16):
+- USER: (1) cs_parse_only EXECUTED side effects (cs_eval_typed set
+  ps.dry = 0 unconditionally) - the factorial syntax check ran the
+  prefix, a SET conditional executed twice per commit; (2)
+  factf_recompute evaluated OUTSIDE the own-cell context (the
+  delegation precedes the normal bracket) - ROW()! recomputed as
+  FACT(cursor row); (3) the factf prefix buffer was unprotected
+  against loaded oversized/empty contents.
+- DONE: cs_eval_typed gained a dry parameter (parse_only = 1, the
+  other four callers = 0); factf_recompute brackets the own-cell
+  context (restore at all four exits); the buffer guard at BOTH
+  consumers (factf_recompute AND my batch-G copy path - the report
+  missed the copy): n < 2 or > CS_EDITMAX+1 -> an error cell.
+- MY PIN BUG: the guard assertion missed a negation.
+- VERIFIED: --test 842 ok; the pty shows ROW()! = 6.00 across the
+  commit and two recalculations with the cursor moved; the idle
+  gate EXACT.
+
+## BATCH (branch "bugfix-alloc", follow-up 3): dep '&' + the REF policy (2026-11-16):
+- USER: (1) the dependency scanner missed '&' after a reference
+  (+A5&" units" slipped the row-5 deletion check); (2) the
+  REF(col,row) interaction with structural edits needs a policy.
+- (1) FIXED: '&' added to dep_check's list; the audit confirms all
+  FIVE scanner lists agree (the four cells.c sites already had it).
+- (2) THE USER'S POLICY (their multi-level indirection argument:
+  VAL(REF(VAL(D1),VAL(D2))) - the address graph is unbounded,
+  following it is not reasonable): REF is DATA - never renumbered,
+  never followed by the dependency check, deletions PROCEED (the
+  optimistic rule; my veto proposal REJECTED).  The least-cased
+  option: every scanner naturally ignores REF( - no new code.
+  Documented in README's REF section.
+- MY PIN BUGS: dep_check_range/cs_shift_refs take 0-BASED rows
+  (three off-by-one FAILs); the text commit stores typed quotes.
+  Also removed the leftover DBG swap prints (they had masked a
+  stale-object confusion earlier).
+- VERIFIED: --test 836 ok; the pty shows the refusal naming B1 and
+  the REF deletion proceeding; the idle gate EXACT.
+
+## BATCH (branch "bugfix-alloc", follow-up 2): the sort fixes (2026-11-16):
+- USER: (1) the comparator returned +1 both ways for text vs a
+  formula's string result (an inconsistent comparator); (2) the
+  range reference remap mapped the endpoints independently (A1>A2
+  could become A3>A1 -> normalized A1>A3, over-including).
+- DONE: the comparator has ONE string class (cont and strres
+  compare through the same strcmp; numbers first); the range remap
+  policy: coord>coord pairs in the block remap as a unit - the
+  image of the row interval; the whole block maps to itself, a
+  contiguous partial image emits the normalized rectangle, a
+  scattered image stays AS TYPED (flagged; the top-level-comparison
+  ambiguity documented).  THE EMISSION BUG I introduced and fixed:
+  emit the image interval's min/max, not the endpoints' own images.
+- MY PIN BUG: tread(col,row) - the mixed-sort pins read the WRONG
+  CELLS (B1/A3 instead of A2/A3); the sort was right all along.
+- VERIFIED: --test 829 ok; the pty sort shows the formula moved to
+  row 1 (the contents line); the idle gate EXACT.
+
+## BATCH (branch "bugfix-alloc", follow-up): the copy policy (2026-11-16):
+- USER: (1) copying blank cells created CE_ALLOC destinations (the
+  budget consumed, the sparse structure diverged); (2) copy_one
+  dropped notation/formf/factf - copying "5!" produced an ERROR
+  cell (the content evaluated as an ordinary formula).  The policy
+  (agreed): a copy reproduces the COMPLETE cell state; a blank
+  source frees the destination.
+- DONE: copy_one rewritten (the value holder verbatim; the factf
+  source re-evaluates the re-shifted prefix through csn_fact with
+  the flag carried; the full flag set in all three type branches);
+  the callers (cs_copy_block's loop, fill_one) check the source
+  first - a blank source frees the destination (cs_free_cell_at)
+  and only a real CE_ALLOC copies as CE_ALLOC.
+- MY PIN SLIPS: the first blank-copy pins copied populated sources
+  (A1=5 over B1=9) - the pins needed an empty SOURCE cell.
+- VERIFIED: --test 822 ok; the pty shows the copied factorial as
+  120.00 (no error cells); the idle gate EXACT.
+
+## BATCH (branch "bugfix-alloc"): the persistence bugs (2026-11-16):
+- USER: (1) the alloc-empty cell broke the save/load round trip (the
+  loader accepted only types 2/3; the save writes type 1); (2) the
+  overwrite password check: "the file has no password" yet ENTER
+  gives "not ok".  The message STAYS "not ok" (the user's call).
+- (1) FIXED: rd_check_record + pass 2 accept type 1 (the alloc-empty
+  record, the type-2 payload shape) -> CE_ALLOC with the flags, the
+  empty cont released (the native NULL-content state).  PINS: the
+  alloc cell + formatting + neighbors + the honest count.
+- (2) THE REAL BUG: cs_file_password was written for CSD1's layout -
+  it skipped magic + 254 colw = offset 258, but CSD4 has the 3 ORIGIN
+  bytes first -> the probe read colp[A] (2) as the password length
+  and two column bytes as the password: EVERY overwrite asked for
+  verification and even the correct password failed.  FIXED: skip
+  the 3 origin bytes first.  PTY-VERIFIED the full flow (wrong pw ->
+  not ok refused; correct pw -> SAVED - broken before!; the
+  passwordless file -> NO verify prompt -> SAVED; the final pwdlen
+  0).  VERIFIED: --test 815 ok.
+
+## BATCH (branch "eng-batch-g" -> merged to master): batch G + the volatile semantics merged (2026-11-16):
+- USER approved; merged fast-forward to master (3c09e35), pushed,
+  the branch deleted (local + origin).  The batch carries ISPRIME +
+  RAND/RANDF/SEED + the CSD volatf byte + the regenerated brainf
+  example + the retain semantics.  Post-merge gates: --test 810 ok,
+  build.count 170, the idle gate EXACT.  THE ENGINEERING LIST IS
+  FULLY ON MASTER.
+
+## BATCH (branch "eng-batch-g", follow-up): the volatile retain semantics (2026-11-16):
+- USER: the random cell should RETAIN its value under the whole-sheet
+  drivers (;R A, RECALC(), the settle passes) and redraw only on the
+  explicit paths (;R E, RECALC(cell)); the same-text recommit retains,
+  a changed entry redraws.  DISCUSSED and agreed incl. the error-retry
+  nuance (an error state redraws on the same-text recommit).
+- DONE: g_vol_draw + cs_volatile_draw_set (the ;R E bracket in
+  recalc_cmd); exec_recalc_stmt records the ONE-SHOT target
+  (cs_recalc_target_*, consumed at the cell's first visit); the skip
+  at the top of cs_recalc_entry_p; the same-text guard in
+  cs_commit_core (with !c->iserr).  The commit path draws naturally
+  (no bracket - it evaluates the text directly).
+- THE PTY PROOF: the A1 sequence = the commit draw, two ;R A runs
+  unchanged, ;R E -> new, ;R E -> another new.  PINS: 5 new (the
+  exact retain across ;R A, the same-text recommit, the changed-text
+  redraw in range, the ;R E triple-roll statistical, RECALC(cell)).
+  VERIFIED: --test 810 ok.
+
+## BATCH (branch "eng-batch-g"): ISPRIME + RAND/RANDF/SEED (2026-11-15):
+- USER: ISPRIME (approved the conventions) + RAND(min,max); the
+  discussion settled: RAND AND RANDF, the BCD LCG, truncate-outward
+  bounds, the parse-time volatile flag (the user's refinement), the
+  fixed seed -> CHANGED to the system time (time/clock, ISO C89;
+  time_t through its decimal digit string), SEED(x) kept.
+- ISPRIME: the 12-base MR; LESSON (a) csn_div is the REAL quotient
+  - the bit extraction subtracts the bit first (the /2 is then
+  exact); the first draft hit the 64-bit overflow return for every
+  input (all primes -> composite).  LESSON (b) csn_to_long_val
+  overflows above LONG_MAX (9223372036854775837!) - the dispatch
+  checks run in BCD now.  Verified against sympy incl. 19 digits.
+- RAND: the BCD LCG (a = 847562105789531461 = 1 mod 20, c =
+  1234567890123456789, Hull-Dobell period 10^40), the base-10^20
+  split update (exact products), the HIGH-digit draw with
+  rejection sampling.  LESSON (c): the scale10(-20) extracts need
+  csn_floor (scale10 leaves the fraction) - found by RAND(3,3) =
+  3.7278.  SEED returns its value (the pinnable draw is
+  SEED(42)-SEED(42)+RAND(...) - my first pins added the 42!).
+- THE VOLATILE FLAG: Cell.volatf, cs_entry_volatile at commit (the
+  wrappers own it; cs_set_* clear it; copy carries it; SET-preserve
+  survives by writing val directly), the CSD gained a byte (the
+  pre-scan updated), the sensor suppresses flagged changes.
+  examples/brainf.csd REGENERATED (the layout changed; genprobe
+  updated to cs_alloc_cell; re-verified 1769 passes).
+- VERIFIED: --test 805 ok; the idle gate EXACT; the pty shows the
+  ISPRIME/seeded-draw/RANDF answers; the uniformity spot checks
+  (6000 dice draws 956..1047/face; 2000 RANDF in range).
+
+## BATCH (branch "eng-batch-f"): ROOT + dm2 (2026-11-15):
+- USER: merge E (done, 83003e0 ff) and implement batch F; ALSO the
+  missing dm2 area unit from batch D.
+- dm2 DONE FIRST (its own commit): UDD_AREA row 1/100 m2; pins incl
+  an exact round trip.  MY SLIP: the round-trip pin used "km2"
+  (not a unit) - one FAIL caught it.
+- ROOT DONE: the argument captured as raw text (root_arg_end: the
+  top-level comma through quotes/parens); root_eval re-evaluates
+  per trial with the g_bound_x/g_bound_on parser binding (save/
+  restore); the bare X binds in the atom word branch (safe:
+  coordinates checked first, functions need '(').  Bisection: the
+  bracket normalized, endpoint roots direct, no sign change ->
+  Error 0, the RELATIVE tolerance max(|a|,|b|)*1e-24 (~80 steps),
+  300-pass cap, the midpoint answer.  Integer roots only to the
+  tolerance -> the pins are conditionals; sqrt2/pi have stable
+  canons.  MY PROBE BUG: '^' instead of '**' (four phantom
+  failures) and SIN(X)-1 touching zero without a crossing.
+- VERIFIED: --test 768 ok; the idle gate EXACT; the pty shows the
+  sqrt2/pi roots at 24 honest decimals, the refusal, and the bare
+  x Error 6 (the binding does not leak).
+
+## BATCH (branch "eng-batch-e"): SPLINE + DIFF (2026-11-15):
+- USER: merge D (done, de3111f ff, branch deleted) and implement
+  batch E on eng-batch-e.  SCOPE: SPLINE (natural cubic, table) +
+  DIFF (the interpolant slope).
+- DONE: pair_ranges split into pair_parse (optional trailing scalar)
+  + pair_walk (CORR/INTEG updated).  DIFF streams (no buffer, NO
+  bound); t at an interior knot = the RIGHT segment, at the last
+  knot the last segment.  SPLINE: bounded knot buffers (SPLINE_MAX
+  512 - its own define, MED_MAX comes later in the file), M via the
+  Thomas algorithm in BCD (the sub/super ARE the h values; the back
+  substitution overwrites dpr in place; strictly diagonally dominant
+  so no zero pivots), S = A*y1 + B*y2 + ((A^3-A)*M1 + (B^3-B)*M2)
+  h^2/6; n=2 linear; knots exact; t/holes/unordered/n<2/513 ->
+  Error 0.  Worst-case transient ~130 KB in 5 arrays (flagged).
+- THE MATH: the x^2 natural spline is NOT the parabola (M0 = 0
+  forced) - 0.3392857... at 0.5, derived in python and pinned; the
+  arch gives M1 = -3, 0.6875 at the midpoints.
+- GOTCHAS: three pin-authoring slips (a DIFF "bound" pin - DIFF
+  streams unbounded; cleared seeds; a hole pin with no hole).  The
+  first build hit MED_MAX-before-declaration and an unused variable.
+- VERIFIED: --test 746 ok; the idle gate EXACT; the pty shows
+  SPLINE = 0.6875 / DIFF = 1 / the out-of-span error.
+
+## BATCH (branch "eng-batch-d"): CONV + max warnings (2026-11-15):
+- USER: merge C (done, dcb8396 ff) and implement batch D; ALSO add
+  -Wextra -pedantic-errors to CFLAGS (the user had already added the
+  flags to the Makefile - one warning surfaced).
+- WARNINGS FIXED: side_effect_stmt's oldtype (int) vs cell->type
+  (CellType) sign-compare -> oldtype is now CellType.  ZERO warnings
+  under the strict flags; 668 ok after the fix.
+- CONV DONE: the ~46-unit table in 15 dimensions, every factor an
+  EXACT RATIONAL num/den (psi and HP are the exact defining
+  rationals, not the rounded standards); case-insensitive ASCII
+  lookup; the electrical group = five separate dimensions;
+  temperature staged through Celsius; bare "f" = Fahrenheit, the
+  farad = "farad"/"uf" (the one clash, flagged); unit args deref to
+  strings (text cells work); errors: unknown/mismatch -> 0, wrong
+  type -> 6, count -> 3.
+- GOTCHAS: my uf->farad pin was backwards (1 uF = 1e-6 F, the engine
+  was right); the kg round trip does NOT hit canon-14 exactness
+  (non-terminating lb factor - honest to the 30-digit core) -> the
+  pin is a tolerance conditional; mile round-trips EXACTLY
+  (terminating factors).
+- VERIFIED: --test 704 ok; the idle gate EXACT; the pty shows the
+  psi/HP rationals at 24 honest decimals and the mismatch refusing.
+- FOLLOW-UP (same branch): the SI cubic volume scale (the user's
+  addition): mm3/cm3/dm3/km3 join UDD_VOL (cm3 = ml, dm3 = l by
+  definition; all terminating -> exact round trips, the full ladder
+  pinned).  The canon gotcha bit SIX times (all engine values were
+  right; my exponents wrong).  --test 715 ok; the idle gate EXACT.
+
+## BATCH (branch "eng-batch-c"): engineering batch C, paired ranges (2026-11-15):
+- USER: merge B to master (done, b9c0c42 ff, branch deleted) and
+  implement batch C on eng-batch-c.  SCOPE: CORR/RSQ/INTEG through
+  the paired two-range walker.
+- DONE: pair_ranges (shapes must agree, row-major, the holes flag
+  picks skip-vs-error, a visit callback accumulates); CORR (r =
+  (n*sxy-sx*sy)/sqrt(...), zero-variance/n<2 -> Error 0), RSQ
+  (num^2/denom), INTEG (trapezoidal, x strictly increasing, holes =
+  Error).  Reversed ranges normalize independently (pinned).
+- TRAPS: the visit contract (csn error 0 = "success"!) - the visit
+  returns 0/1 and the caller maps to Error 0; two pin-authoring
+  slips (the "zero variance" data was correlated; the INTEG seed was
+  transposed); the pty data-entry semantics bit twice (commit KEEPS
+  the cursor - RETURN moves right - so column seeding needs ^X after
+  every commit; the CORR Error 0 the scripts showed was CORRECT for
+  their accidental row-scattered seeds).  Diff-painting hides later
+  ?-answers entirely; --test is the authority.
+- VERIFIED: --test 668 ok; the idle gate EXACT; the pty shows the
+  live CORR answer.
+
+## BATCH (branch "eng-batch-b"): engineering batch B, statistics (2026-11-15):
+- USER: merge A to master (done: 03b5a6a ff, branch deleted) and
+  implement batch B on eng-batch-b.  SCOPE: SUMSQ/RMS/VAR/VARP/
+  STDEV/STDEVP streaming + PCT/QUART percentiles.
+- DONE: CsAgg + sumsq/mean/m2; agg_item modes (SUMSQ accumulate,
+  Welford for the VAR family); the edge table exactly as the user
+  specified; PCT/QUART via the MED buffer with PERCENTILE.INC
+  interpolation, the LAST argument of the list is the percentile;
+  QUART q integer 0..4 = PCT(q/4); empty/p-bounds/fractional-q ->
+  Error 0; MED_MAX 512 shared.  med_collect_arg refactored out of
+  parse_med_collect (PCT's collection + the list design needed both
+  shapes).
+- GOTCHAS: PCT(1,2,3,4,0.5) broke the first one-arg design (Error 3)
+  -> whole-list + pop-last; the VAR-huge pin was wrong (Welford never
+  squares - VAR(1E500,1E500) = 0; use 1E501/3E501 for the overflow);
+  a pty "3.2" QUART answer was a repaint fragment (probe: 3.25).
+- VERIFIED: --test 647 ok; the idle gate EXACT; the pty answers
+  STDEV(wiki)/VARP/PCT/RMS all correct at 24 decimals.
+
+## BATCH (branch "eng-batch-a"): engineering batch A (2026-11-15):
+- USER handed over the engineering-functions list (6 groups); batch
+  A = the scalar math + EE functions.  The plan discussion settled:
+  7-bit ASCII unit names; PERCENTILE.INC, QUART q 0..4; the variance
+  edge table (VAR/STDEV n<=1 Error, VARP/STDEVP n=1 -> 0, n=0
+  Error); CORR skip pairing; DIFF 3-arg (slope of the interpolant);
+  ROOT expression-based bisection with bound variable X; INTEG
+  trapezoidal; SPLINE natural cubic table-based; table data holes =
+  Error; ISPRIME Miller-Rabin 12 bases capped at 19 digits; ATAN2(0,0)
+  = Error.  Batches: A scalars, B stats, C pair-walker+CORR/RSQ/
+  INTEG, D CONV, E SPLINE+DIFF, F ROOT.
+- BATCH A DONE: csn_floor/csn_ceil/csn_hypot (scaled form) in num.c;
+  the TRUNC_INT baseExp bug fixed (exp10 > CSN_DIGS truncated the
+  exponent - 1E500 -> 1E40); the name scanner accepts a digit tail
+  sealed by '(' (ATAN2!); eng_atan2 with quadrant logic; DB/DBM/
+  DBW/LIN/STEP/CLAMP/DIST/LERP/UNLERP dispatch.  62 pins, all
+  verified against 60-digit python decimal.  --test 591 ok; the idle
+  gate EXACT; the pty ?-calculator answers verified.  THE CANON
+  GOTCHA keeps biting: 100 = +1.0E+3 (E = exp10), wrote E+2 first.
+- NEXT: batch B on the user's go (stats + PCT/QUART).
+
+## BATCH (branch "loadfix" -> merged to master): the review fixes merged (2026-11-15):
+- USER approved; merged fast-forward to master (a3f8b6a), pushed,
+  the loadfix branch deleted (local + origin).  Post-merge gates:
+  --test 529 ok, build.count 116, the idle gate EXACT.
+
+## BATCH (branch "loadfix"): the external-review fixes, items 5-7 (2026-11-15):
+- USER: an external AI review of the code (items 5-7 pasted; 1-4 never
+  shown - ask if they exist).  (5) cs_ptr_ref UB; (6) unchecked
+  allocations after cs_free_cell; (7) loader validation (rd16 -1,
+  partial reads, budget, partial load).
+- (5) DONE FIRST: Cell.ref (u16, own pool ref) set at chunk-thread
+  time; cs_pool_take saves/restores it around the memset; cs_ptr_ref
+  deleted.  NOTE the trap I nearly shipped: the memset in pool_take
+  CLOBBERS the threaded ref - the own-ref must be saved before the
+  memset and restored after.
+- (6) DONE: cs_set_text/cs_set_num -> int (allocate first, check,
+  free old after, unchanged on failure); commit_text/commit_num
+  wrappers in eval.c report MEMORY IS TOO LOW; copy_one text branch,
+  the !...! branch (raw strdups -> commit_num zero), swap_two_cells
+  (abort before relink), clone_cells (progress-tracked unwind,
+  fail_i/fail_j, no original-pointer aliasing).
+- (7) DONE: cs_load two-pass (rd_check_record pre-scan: all reads
+  non-EOF, lengths >= 0, ty in {2,3}; count <= CS_BUDGET -> else READ
+  ERROR; pass 2 rewind + clear + checked mallocs + complete freads).
+  TRAP: clear must stay BEFORE the colw reads in pass 2 (clear_all
+  resets widths; the "save formula + cols" pin caught it).
+- BONUS: cs_file_password probed CSD1 vs saves writing CSD4 (the
+  verify-password-to-remove never fired) - fixed; the load dialog
+  paints "not found" only when the file is genuinely absent (READ
+  ERROR no longer overpainted).  Both pty-verified (t_pty1.csd saved
+  with password "secret": verify prompt + "not ok" + ESC cancel).
+- PINS: over-budget / unknown-type / truncated refused, A1+B1+entry
+  count intact after refusals.  VERIFIED: --test 529 ok; the idle
+  gate EXACT.
+
+## BATCH (branch "parity"): EVEN()/ODD() (2026-11-15):
+- USER: EVEN()/ODD() — 1 if the integer argument is even/odd.
+  IMPLEMENTED: one dispatch block via parse_numarg ->
+  csn_integer_part -> csn_to_long_val -> cc % 2 (the CHR
+  mechanics).  Fractional/oversized -> Error 0 (the user's
+  default: no truncation).  Negatives correct.  The 0/1 results
+  work with the 0.7 threshold conditionals and compose with NOT
+  (EVEN = NOT ODD, pinned).  GOTCHA: ckc can't pin string-result
+  branches (the "even"/"odd" conditional pin used the inline
+  sf check).  VERIFIED: --test 523 ok.
+
+## BATCH (branch "fuzzy" -> merged to master): the fuzzy docs + the merge (2026-11-15):
+- USER: merge with master and document with examples.  README's
+  fuzzy section (added in the fuzzy batch) gained the CELL-BASED
+  worked example (A1 = 0.3: NOT/AND/OR/XOR + the threshold
+  conditional with string branches) and the explicit comparison-
+  operator list (< <= = <> >= >).  AGENTS carries the merge record.
+- MERGED fast-forward to master, pushed, the fuzzy branch deleted
+  (the usual pattern).  Post-merge gates: the build, --test, the
+  idle gate.
+
+## BATCH (branch "fuzzy"): the Zadeh fuzzy Boolean algebra (2026-11-15):
+- USER SPEC: NOT/AND/OR/XOR (Zadeh), the fuzzy values as ordinary
+  numbers in [0,1], the FUZZY_TRUE_THRESHOLD = 0.7 (the single
+  named constant, never applied inside the operators), the domain
+  validation without clamping, all the section-5 properties, the
+  full unit-test list.
+- IMPLEMENTED: FN_FNOT/FN_FAND/FN_FOR/FN_FXOR in the dispatch;
+  NOT = 1-x (1 arg, parse_numarg); AND/OR = multi-operand through
+  parse_stream (the FN_FAND/FN_FOR agg modes: the domain check +
+  min/max; ranges work); XOR = exactly 2 args, MAX(MIN(x,1-y),
+  MIN(1-x,y)) with the inline BCD min/max.  THE THRESHOLD: the
+  define + the once-built BCD constants; applied at the ONE
+  conditional truth-test site (the flagged change: bare numeric
+  conditions 0<x<0.7 and negatives now FALSE — the user
+  confirmed).  BONUS: the >= comparison operator (the mirror of
+  <=, missing since the start; the numeric and string switches
+  handle op 6).
+- GOTCHAS: the canon exponent bit again (all the sub-1 fuzzy pins
+  E+0, not E+1); my first pty script used >= before it existed
+  (4x Error 6) and had the ?-before-expression order wrong; the
+  "User interrupted execution" in the pty log = the ESC racing a
+  batched repaint into a branch poll (a script artifact — the
+  final state is correct).  csn_min/csn_max do NOT exist — the
+  min/max are inline cmp/copy per the codebase style.
+- VERIFIED: --test 508 ok (all the spec's tests + the properties +
+  De Morgan + the threshold trio); the idle gate EXACT; the pty
+  shows the calculator answers 0.6/0.75/0.7/0.9.
+
+## BATCH (master, follow-up): LG() = LOG() (2026-11-15):
+- USER: LG() as an alias of LOG().  One line in the name-lookup
+  table (the SGN/NCR/NPR alias pattern).  Pins: LG(100)=+2.0E+1 (the
+  canon gotcha: digits 10, exp 1 — I first wrote E+2), LG(1)="0"
+  (the exact zero), the errors matching LOG, the manual's
+  56/(12*10**-3) example through LG (+3.6690067809585E+1 — the
+  real value; my first pin had a made-up number).  README's math
+  section notes the alias.
+- VERIFIED: --test 447 ok.
+
+## BATCH (branch "memfix", follow-up 2): the /r /l /c alignment on formula string results (2026-11-15):
+- USER IDEA: a formula's text result (+(MOD(A1,2)=0):"even":"odd")
+  aligns the same way as a text cell — /r /l /c alone in the edit
+  field.  IMPLEMENTED: the re-justify path extended to CE_NUM+strres;
+  the strres display honors just (cell_render L/R/C, print_render,
+  the type line justname); cs_set_num defaults just = strres ? 'L' :
+  'R'; the recalc preserves just; copy_one carries src->just.  The
+  CSD just byte round-trips (no format change; the user noted the
+  format may change freely until release — recorded).
+- GOTCHA: my alignment pins landed between the 513-value seeds and
+  their streaming checks (a cs_clear_all wiped the seeds) — moved
+  after the block.
+- VERIFIED: --test 441 ok; the idle gate EXACT; the pty shows the
+  user's example right-justified with the type line
+  "text: right justified".
+
+## BATCH (branch "memfix", follow-up): the sort range rules (2026-11-15):
+- USER: a one-column range (A1>A5) implies the key (no Key prompt);
+  a horizontal range (A1>F1) errors ("we don't support sorting
+  horizontally").  Wording: "bad sort range" (the user picked the
+  lowercase family voice over my "Bad sort range" proposal).
+- IMPLEMENTED: sort_cmd checks r1==r2 -> cs_msg("bad sort range")
+  before the key prompt; c1==c2 -> kc = c1+1 (the key implied, the
+  Key prompt skipped); cs_sort_range gained the defensive
+  nrows <= 1 early return.  Pinned: a one-row cs_sort_range call is
+  a no-op.  pty: the single-column sort runs without the Key
+  prompt; the horizontal attempt paints "bad sort range".
+  LESSON: my first pty script typed the values ACROSS the row (^D)
+  instead of down the column (^X) — the sort "failed" on a sheet
+  that only had one value in its range; the app was right.
+- VERIFIED: --test 433 ok; the idle gate EXACT.
+
+## BATCH (branch "memfix"): the memory audit fixes (2026-11-15):
+- USER SCAN (verified): the sort/copy snapshot copied the whole
+  rectangle INCLUDING empties (a whole-sheet sort = ~3.4 MB
+  transient); cs_clear_all leaked all the live heap strings (the
+  sparse clear freed the chunks without walking the cells — the
+  missing cs_clear_strings); bonus: cs_relink_cell's OOM path pushed
+  slots with live strings (the next pool_take memset would leak
+  them).
+- FIXED: cs_clear_strings (walk the row index, free
+  cont/rep/strres); the relink OOM path frees first; the SORT is
+  zero-snapshot (the keys read live, the permutation applied in
+  place by swapping row pairs — the swap helper strdup-saves one
+  side and relinks the other; perm0 = the ORIGINAL permutation for
+  the cs_sort_refs remap because the swaps fix perm in place); the
+  COPY snapshots ONLY for an overlapping destination (the
+  non-overlapping path reads the sources live, absent = the empty
+  struct).  PIN NOTES: the sort's key cells can be NULL (absent ->
+  the empties partition); the remap scan locals must not shadow the
+  range bounds (r2/c2 vs sr2/sc2 — the shadowing broke the remap);
+  the overlap pin pins the HISTORICAL sequential-eval behavior
+  (A2=1, A3=2, the texts adjusted).
+- VERIFIED: --test 432 ok; the idle gate EXACT.  ASAN leak
+  detection unsupported on macOS — the fixes are code-level.
+- The optional string pool (cutting the ~190 KB malloc overhead)
+  stays deferred.
+
+## BATCH (branch "DOS" -> merged to master): the cookbook + the merge (2026-11-14):
+- USER: merge to master, document everything with good examples of
+  the day's features.  README gained a COOKBOOK section (the string
+  model, ROW()/COL(), the fill copy with the user's grids,
+  empty-as-zero, the bounded aggregates, the brainf cross-link);
+  everything else was already documented batch by batch.
+- MERGED fast-forward to master, pushed, the DOS branch deleted
+  (the same pattern as the brainfuck merge).  Post-merge gates:
+  the build, --test, the idle gate.
+
+## BATCH (branch "DOS", follow-up 9): C89 printf + the manual PDF (2026-11-14):
+- USER: snprintf/vsnprintf are C99 - fix; add the PDF (a new
+  reference manual).  DONE: all 7 sites replaced (cs_savename/
+  print_name: bounded memcpy; cs_start_msg: strncpy; cs_msg/
+  cs_msg_plain: vsprintf with the documented bound-by-analysis; the
+  UNBOUNDED string results -> the new cs_msg_str (bounded) — the
+  two %s callers in eval.c/main.c converted).  grep clean; the
+  macOS headers hide C99isms under -std=c89 (the build never
+  warns — grep is the gate before the DOS build).  The PDF
+  committed (the earlier untrack reverted by explicit request).
+- VERIFIED: --test 428 ok (the long-formula sticky path and the
+  200-char string pins cover the changed code); the idle gate
+  EXACT; the brainf example runs.
+
+## BATCH (branch "DOS", follow-up 8): the copy context delta bug (2026-11-14):
+- USER BUG with exact traces: +COL() at B1 -> C1>F1 = 2,3,4,5 and
+  +ROW() at A2 -> A3>A10 = 2..9 (both off by one).  ROOT CAUSE:
+  copy_one set the evaluation context from its dc/dr parameters —
+  which are the RELATIVE SHIFT DELTAS, not coordinates.  My
+  origin-source pin (A1) passed by luck (the deltas = the
+  coordinates at the origin).  FIX: the context assignment moved
+  into cs_copy_block's loop (the true destination); copy_one keeps
+  the shift-delta meaning.  Pinned: +COL() B1 -> C1>F1 = 3..6;
+  +ROW() A2 -> A3>A10 = 3..10; the +COL() case pty-verified.
+  VERIFIED: --test 428 ok; the idle gate EXACT.
+
+## BATCH (branch "DOS", follow-up 7): the evaluation context (2026-11-14):
+- USER BUG: +ROW() copied down A1>A2>A10 yielded 1 everywhere (the
+  cursor-at-eval semantics).  FIX: cs_eval_ctx_on/col/row (parser.c,
+  exported) — ROW()/COL() in a STORED formula answer the cell's own
+  position; context-free evals keep the cursor.  The context is
+  set-and-restored at: cs_recalc_entry_p, cs_commit_entry (extracted
+  cs_commit_core as the wrapper's callee), copy_one (the
+  DESTINATION).  A junk line from an earlier pin edit
+  (strcmp(g, "+%d...", 0)) broke the build once; the copy-down pin's
+  nd[0]-as-value check broke for the value 10 (the canon trap —
+  fixed with csn_cmp).  pty: the copy down shows 2.00..9.00.
+  VERIFIED: --test 426 ok; the idle gate EXACT.
+
+## BATCH (branch "DOS", follow-up 6): empty-is-zero + ROW/COL follow-through (2026-11-14):
+- USER QUESTION: the single-cell fill (A2=+A1+1 -> A3>A10) chains
+  because each target's reference points at the PREVIOUS target
+  (filled in copy order); the range copy A2>B2 -> A5>B5 references
+  OUTSIDE the block (A4/B4, empty) -> ?n? under the option-3 rule.
+  The user's rhetorical question settled the semantics: EMPTY
+  REFERENCED CELLS ARE ZERO (the manual's rule) — Option A from the
+  discussion.  val_deref: absent/CE_EMPTY/CE_ALLOC -> 0 in
+  arithmetic; VAL stays strict; the factorial prefix keeps
+  "?n? until filled" via cs_empty_strict (exported) toggled around
+  cs_eval_fact_source — THE GOTCHA: clear the flag AFTER the
+  post-eval deref (the A9! pin caught the first attempt).  Error
+  cells stay Error 1.
+- PINS: the bare-empty cases now succeed (+A99, REF(1,1),
+  REF(A1,5) -> 0); the user's two copy scenarios pinned via the
+  EXPORTED cs_copy_block (copy_cmd's core, extracted): the chain
+  3..10 and the range copy = 1.00/2.00; the interactive range copy
+  pty-verified (row 5 = 1.00/2.00; row 2's stale values are the
+  manual-recalculation state).  --test 422 ok; the idle gate EXACT.
+
+## BATCH (branch "DOS", follow-up 5): the streaming aggregates (2026-11-14):
+- USER SPEC: stream SUM/AVG/MAX/MIN (no value array), MED with a
+  bounded strategy + an honest error beyond the bound (never a
+  silently truncated median), drop the ;A seq array (no large static
+  reservations), audit the stack.  IMPLEMENTED: parse_list and the
+  heap list GONE; parse_stream + CsAgg (sum/ext/cnt/started) for the
+  streaming four; parse_med_collect with a bounded heap buffer
+  (MED_MAX 512, ~27 KB, freed at every exit; beyond -> Error 0);
+  the ;A course uses the LIVE cs_next_form scan (the seq[CS_BUDGET]
+  BSS gone).  The MED bound and the streaming semantics are
+  documented in README ("The aggregation functions").
+- FOUND BY THE PTY: the format command dereferenced
+  cs_getcell(curCol,curRow)->notation on an ABSENT cell — the app
+  CRASHED the moment ;F was opened on an empty cell (a sparse
+  conversion miss: the dense slot was never NULL).  Fixed with
+  NULL-tolerant label reads + per-branch lazy allocation
+  ("can't create").  THE AUDIT LESSON: every converted cs_cell deref
+  must be re-checked for the NULL case — the compiler catches the
+  renames but not the derefs of sites I wrote as getcell.
+- MEMORY ASSESSMENT: the streaming four cost ~68 stack bytes (no
+  heap); MED's worst transient dropped 208 KB -> 27 KB; the ;A BSS
+  -16 KB; the worst-case stack is the parser recursion (~12-16 KB)
+  — the DOS4GW build needs a >= 24 KB stack (documented).  The
+  biggest single allocation remains a pool chunk (~27 KB).
+- VERIFIED: --test 419 ok (the MED-cap pins: a 513-value range ->
+  MED errors, the streaming four handle it); the idle gate EXACT;
+  the brainf example runs; the ;A course pty-verified end to end.
+
+## BATCH (branch "DOS", follow-up 4): the relink absent-source bug + ROW/COL (2026-11-14):
+- USER BUGS with exact traces: deleting columns C>D from
+  B..E=1,2,3,4 kept the old D (3.00); deleting rows 4>7 from
+  a,b,c,d,e,f,-,x kept c and e.  ROOT CAUSE: cs_relink_cell bailed
+  on an ABSENT source, but the dense assignment it replaced moves
+  "empty" over occupied targets.  FIX: an absent source releases an
+  occupied target (a degenerate equal-coord relink is a no-op).
+  Pinned with both exact cases; the column case pty-verified
+  (1.00/4.00 after the delete).
+- NEW FUNCTIONS: ROW()/COL() = the current cursor's row/column,
+  1-indexed, evaluated against the cursor AT EVAL TIME (flagged:
+  stored formulas re-evaluate against the cursor at ;R).  Args are
+  Error 6 (the PI/E zero-arg convention — my pins first said 3, the
+  family convention won).  Pinned at A1/C3.
+- PENDING (the user deferred): the streaming SUM/AVG/MAX/MIN + the
+  bounded MED (the parse_list heap buffer is interim).
+- VERIFIED: --test 413 ok; the idle gate EXACT.
+
+## BATCH (branch "DOS", follow-up 3): the delete hang (2026-11-14):
+- USER BUG: deleting a row/column HUNG the app.  ROOT CAUSE: dep_check
+  (the pre-delete dependency scan) advanced its ordered-scan cursor in
+  only two of three paths — the "hit" path (a formula referencing the
+  deleted line) fell back into cs_next_cell unchanged -> the same cell
+  forever.  FIX: one line, `c = cl->col + 1` after the hit block.
+  The move logic (cs_relink_cell, same-row sources for the column
+  shift) re-traced: consistent.
+- VERIFIED: two --test pins (dep_check_range row/col: the scan
+  reports the dependent and terminates; dep_check_range is now
+  exported for the pins); the interactive ;D R flow pty-verified
+  ("ERROR: would delete ref(s) at B1" inverse message, no freeze);
+  --test 405 ok; the idle gate EXACT.
+
+## BATCH (branch "DOS", follow-up 2): the memory audit fixes (2026-11-14):
+- THE ASSESSMENT (user-requested): at the full budget the sheet costs
+  ~384 KB (pool) + ~26 KB (index) + strings; the biggest single
+  allocation WAS clone_cells' one-block snapshot (~400 KB) and the
+  STACK had two DOS4GW landmines: parse_list's Csn list[2048] (104 KB
+  frame) and the ;A course's int seq[32385] (65 KB frame).  ALSO
+  FOUND: the leftover dense cells[][] definition still emitted ~3 MB
+  of BSS (a conversion leftover) and main.c:638 had a C99
+  mixing-declarations warning.
+- FIXED ALL FOUR: the dense definition deleted; clone_cells per-row
+  (the sort reads snap[row][col], free_clones(snap, n, sh) frees rows
+  — a DOUBLE-FREE bug in my first version (free(t) twice — an edit
+  collision) was caught by ASAN (detect_leaks=0) in one run);
+  parse_list grows a heap buffer (64 -> doubling -> CS_BUDGET; every
+  error path frees; LISTMAX retired); the ;A seq is
+  static int seq[CS_BUDGET].  port_guards() holds the --test
+  portability pins.
+- VERIFIED: --test 403 ok, the idle gate EXACT, the brainf example
+  runs (1768 passes, "Hello World!" in S7).  The biggest single
+  allocation in the app is now a pool chunk (~27 KB); the one
+  oversized transient is the full-budget MED list (~208 KB), fine on
+  the 32-bit extender, documented.
+
+## BATCH (branch "brainfuck", follow-up 7): the startup banner + the build counter (2026-11-14):
+- USER REQUEST: at startup the status bar shows (inverse, cleared on
+  the first keystroke) "CalcStar 1.5, release under the terms of the
+  MPL-2.0 license (build N)" with N = an increasing build counter in
+  a file.  DECISIONS (user): the counter increments on
+  SOURCE-CHANGING builds only; CS_VERSION defines "1.5" (cs.h); a
+  LICENSE file (MPL-2.0) ships verbatim from mozilla.org.
+- MECHANISM: cs_start_msg/_active/_clear (screen.c); the banner is
+  re-painted by a cs_draw frame hook until the main loop's first key
+  clears it (resize-safe).  The banner paints BEFORE the CLI load;
+  a successful load keeps it, a load ERROR clears the flag so the
+  error message wins (pty-verified both ways).
+- BUILD NUMBER: tools/buildno.sh bumps build.count (root, committed,
+  survives make clean) and writes build/buildno.h
+  (#define CS_BUILDNO); the Makefile regenerates the header as a rule
+  depending on $(SRCS) — no-op makes do NOT increment.  GOTCHA BIT:
+  the rule must sit AFTER build/calcstar or it hijacks the default
+  goal ("build/buildno.h is up to date", nothing built).
+  VERIFIED: build 1 -> no-op stays 1 -> source touch (with a 2s mtime
+  gap!) -> 2 -> clean+build -> 3; pty: the banner up at startup,
+  ^D clears it and moves; --test 401 ok; idle gate EXACT.
+
+## BATCH (branch "brainfuck", follow-up 6): the fname box + the accumulating output (2026-11-14):
+- USER BUG: the loaded filename overran its 10-char status box and
+  cut the `]`.  FIX: cs_fname_disp (basename, last extension
+  stripped, 10-char truncate) + the paint `[%-10.10s]` (the `]` always
+  in place); fname keeps the full name (the ;S prefill keeps the
+  path).  Pinned (6 cases).  The idle screen is byte-exact.
+- USER REQUEST: the Hello World output builds up in ONE cell S7.
+  The `.` executor appends: SET(REF(19,7), VAL(REF(19,7))&CHR(...));
+  the seed is the EMPTY-STRING formula `+""` (strres="" — VAL gives
+  the empty String, no special first-output case).  The cell becomes
+  CE_TEXT via SET's text path; the display builds "H","He","Hel",...
+  The example file was REGENERATED (new machinery + the seed) and
+  re-verified (probe round trip 1769 passes; pty: ;R A then ;G S7 ->
+  the cell shows "Hello Worl" (10-wide window) with the contents line
+  "Hello World!", the status box [brainf    ]).
+- VERIFIED: --test 401 ok, warning-free; idle gate EXACT.
+
+## BATCH (branch "brainfuck", follow-up 5): the shipped example (2026-11-14):
+- USER REQUEST: a loadable file with the bf Hello World ->
+  examples/brainf.csd (4176 bytes, All-mode CSD4, pristine state so
+  the user only presses ;R A).  Generated by a throwaway probe
+  through the interactive commit path; the probe round-trips it
+  (load + recalc -> "Hello World!" at S7..S18, 1769 passes) and the
+  pty verified the real UX: ./build/calcstar examples/brainf.csd ->
+  ;R A -> 1768 live passes -> ;G S7 shows the output with the
+  filename in the status bar.  .gitignore's t_* patterns do NOT
+  cover examples/.  The "no sample files" policy is waived by user
+  request for this file (flagged in AGENTS); regenerate on layout
+  changes.
+
+## BATCH (branch "brainfuck", follow-up 4): Hello World + key-stream fixes (2026-11-14):
+- USER REQUEST: run the classic bf Hello World in the app + document
+  it.  DECISIONS: (a) the program runs WITHOUT its final '.' (byte 10
+  outside CHR's 32..127 — the user's own spec); (b) the output-row
+  offset G5 +1 -> +7 (the third output used to land on the program
+  cell at column 19 — harmless-by-luck; now the output never touches
+  the program row).
+- THE FLAGSHIP PIN: bf_build + the 105-char program -> 1770 passes,
+  mode 3, S7..S18 = "Hello World!" (--test).
+- TWO APP BUGS FOUND BY THE END-TO-END PTY (the recipe was right; the
+  app was wrong): (1) cs_poll_escape and the driver's per-pass getch
+  DISCARDED non-ESC keys — during a fast paste the machinery commits'
+  statement polls ATE the queued cursor moves (the commits stacked in
+  B5 and fragmented); fixed: cs_getch_nodelay + ungetch for non-ESC in
+  both readers.  (2) the per-key full-screen redraw could not keep up
+  with a paste — the tty buffer overflowed and DROPPED bytes; fixed:
+  redraw() defers while keys are queued (cs_input_pending +
+  paint_pending; the loop paints when the queue drains; the deferred
+  cs_draw is a full repaint from state so no update is lost).  200
+  pasted chars: 213 -> 4 repaints.
+- THE ONE-CHAR ENTRY RULE: a single non-digit entry is TEXT (the bf
+  program chars typed with no toggle) — pinned (+ - . , [ ] text; a
+  lone digit numeric; "+A" still a formula error cell).
+- PTY VERIFIED END TO END: keystroke-by-keystroke build (tape via ^X,
+  state/program/machinery via RETURN+^D), ;R A -> 1768 "Calculating"
+  passes LIVE, the output "H e l l..." visible at S7 with the derived
+  type.  HARNESS LESSONS: expect's `expect timeout` (bare) waits for
+  the TEXT "timeout" — use sleeps; the payload must NOT trail keys
+  into the driver's run (the ESC poll eats nothing now, but trailing
+  Gotos race the machine); split build / wait / navigate.
+- README: the machinery table's G5 shows +7; the layout says output
+  rows 7..; the new "Running Hello, World!" walkthrough (the exact
+  cell recipe, keystrokes, the newline note).
+
+## BATCH (branch "brainfuck", follow-up 3): CSD round trip (2026-11-13):
+- USER REQUEST: persist the string result in the CSD format.  FINDING:
+  the CSD4 layout ALREADY persists strres (per type==3 cell:
+  "unsigned short strreslen + bytes" — the fileio header documents
+  it; my earlier "not persisted" claim was WRONG).  NO format change,
+  magic stays CSD4.  NEW PINS (4+1): string formula / VAL / literal /
+  numeric (no string) round trips, all showing the string right after
+  load WITHOUT ;R; a 200-char strres survives the u16 record (built
+  directly via cs_set_num — an entry cannot exceed CS_EDITMAX, so a
+  CHR chain can't reach 200; the first attempt overflowed a char[240]
+  buffer and SIGTRAPed the suite).  pty: ;S t_p (name, CR, A) then
+  ;L t_p -> AB left-justified, type line "text: left justified",
+  no ;R.  EXPECT LESSON (repeat): a bare `log_file` mid-script
+  TRUNCATES the capture — one log per script, check the final frame.
+- VERIFIED: --test 396 ok, warning-free build.
+
+## BATCH (branch "brainfuck", follow-up 2): the DERIVED cell type (2026-11-13):
+- USER BUG REPORT: +CHR(65)&CHR(66) displayed "AB" but the type line
+  said numeric; VAL(A1) gave 0, not the string; the alignment was
+  numeric (right).  FIX — the derived type: a formula whose result is
+  a string IS a text value.  cont keeps the formula, strres carries
+  the string; every consumer reads the VALUE: val_deref + FN_VAL
+  (strres first), the window (LEFT-justified strres), the type line
+  ("text: left justified"), print_render (left), what_heading (;W
+  shows the string), the sort keys (strres -> text key), the range
+  walkers (skip strres like text).  A numeric result clears strres ->
+  numeric again (pinned).  strres is not persisted (post-load the
+  cell rests numeric until ;R).  --test 391 ok; pty: AB/AB/ABC all
+  left-justified, type line "text: left justified".
+
+## BATCH (branch "brainfuck", follow-up): leading-+ on strings (2026-11-13):
+- USER BUG REPORT: `CHR(65)` typed into a cell shows as text — the
+  1982 rule: system functions need a LEADING `+`/`-`; `+CHR(65)` then
+  hit parse_unary's mixing error 6 on the String operand.  FIX: a
+  unary `+` on a String is a no-op (affirmation); unary `-` stays
+  Error 6.  Pins: +CHR(65)="A", +CHR(72)&CHR(73)="HI", -CHR(65) err 6.
+  pty: A1=A, B1=HI, C1=65.00 after ^X moves between entries (the
+  cursor STAYS on commit — batched sends overwrite one cell).
+
+## BATCH (branch "brainfuck" -> pushed to master): the typed string model + bf interpreter (2026-11-13):
+- STRING BATCH: VAL is the TYPED accessor (text cell -> String; empty/
+  error -> Error 1); string comparisons (all six ops, strcmp byte
+  order); `&` concatenation level parse_concat between parse_add and
+  parse_cmp; CHR(n) 32..127 only, ORD(s) strict length-1 printable;
+  STRICT MIXING: String+Number -> Error 6 everywhere (parse_add,
+  parse_mul, parse_cmp, direct list args in parse_list); ranges still
+  SKIP their text (SUM/MED family).  The ref shifter's delimiter
+  lists gained '&' (4 sites in cells.c).
+- GRAMMAR TRAP (bit 3 bf formulas): `X!=0` parses as `(X!)=0` — the
+  factorial POSTFIX; inequality is `<>`.
+- SET PRESERVES FORMULAS: exec_set_stmt's numeric write keeps the
+  target's entry text when it is NOT a pure number literal
+  (num_literal_p in parser.c); a literal/empty/text target still
+  becomes the plain value (the clobber keeps state-cell re-evaluations
+  idempotent — LOAD-BEARING for the driver's stability).
+- CS_MAX_PASSES 10000; cs_recalc_last_passes normalized to the
+  executed count (pass-1 at the cap exit).
+- BRAINFUCK: 17 formula cells row 5 B..R + state row 1 (B1 pc, D1
+  ptr, F1 mode, H1 depth, J1 out, K1 in, L1 len), program row 3 (one
+  TEXT char per cell), tape col A (seed 0), output col S, input col T
+  from row 20.  One instruction per ;R pass; halt = mode 3 (R5) and
+  the sheet settles.  --test bf_build runs `+++[>+++<-]` (tape 9),
+  `H`, `Hi`, `,`-echo with input "A".  LESSONS: (a) a conditional's
+  FALSE branch runs whenever the cond is false — Q5's else must be
+  guarded to skip-back (nested conditional as the value piece, fully
+  parenthesized so run_branch's ';' split sees ONE piece); (b) `!=`
+  trap; (c) CHR domain stalls gracefully on non-printable tape bytes.
+- DEBUGGED THE PASS-CAP TEST: the commit's eval left A1 = the plain
+  value with cont "1.000000000000" — the SET clobbered the formula
+  (root cause of the whole SET-preservation change).
+- VERIFIED: --test 380 ok, warning-free build; pty: idle cs1.txt
+  EXACT (B3=33.00 state; the recipe: ;G B3, 33.00 RETURN, capture,
+  then close the log BEFORE ;Q — a bare `log_file` in expect
+  TRUNCATED the capture file once (24 bytes); idle4.exp (ESC to
+  cancel the quit flow) works); pty interactive bounded machine
+  (A1=0 seed, formula at B1, ^X right) settles at 5.00/5.00 with the
+  formula on the contents line.
+- Untracked (never commit): docs/CalcStar_UM_11_8_1982.pdf, test3.csd.
+# CalcStar clone — session notes / pick-up point
+# (written and maintained by the agent; read this first after a session loss)
+
+## BATCH (branch "ref-val", follow-up 3: header revert + COLNUM):
+- USER DECISION: the "A (1)" column-header numbering is UNDONE ("more
+  faithful to the user interface"); a COLNUM(x) function provides the
+  index instead.
+- REVERT: draw_columns paints the plain 2-char names again; cs_col_hdr
+  removed (cells.c/cs.h); cs1.txt's Col> line RESTORED to the original
+  capture bytes (idle diff EXACT against the untouched 1982 screen).
+- COLNUM(x) = the 1-based column index.  GRAMMAR (user chose option i,
+  scoped): the argument is scanned raw — a 1-2-letter word CLEANLY
+  ENDED (the next char ')' or ' ') is the designator (COLNUM(AB),
+  COLNUM(ab)); otherwise a general expression: a quoted designator
+  (COLNUM("AB")) or a Reference (COLNUM(REF(2,3)), COLNUM(A1) — the
+  row ignored).  colnum_word(): 1..127, "DX"/"ZZ"/"A1"/empty -> Error
+  1; wrong type -> 6; no arg -> 3 (COLNUM() with the ')' present).
+  colnum_word returns 0 for a digit in the word, so "A1" falls to the
+  expression path and reads as the REFERENCE A1.
+- --test: +13 COLNUM pins (the three spellings, bare/lowercase,
+  beyond DW, digits, empty, wrong type, no arg, and
+  VAL(REF(COLNUM("AB")+1,5)) with AC5 = 8 set).  290 ok total.
+- DOCS: README (the layout sample restored to the plain header, the
+  index note removed, a COLNUM section with examples), AGENTS (the
+  header bullet replaced by the COLNUM record + the revert note),
+  help page 3 (+COLNUM line; escaped the quotes).
+- HARNESS: canon of 28 is +2.8E+2 (0.28*10^2) — my E+1 expectations
+  were wrong again; an unescaped '"' inside a C string array broke
+  help.c (the compiler found it — check the build before --test, the
+  stale binary passes stale tests).
+
+## BATCH (branch "ref-val", follow-up 2: rectangles + column header indices):
+- USER REPORT: ;D F with A1>REF(A1,B1) (A1=B1=5) failed "bad coord" —
+  the expression path still enforced the inherited straight-line rule
+  (A1>E5 is diagonal) while the STATIC dialog text A1>E5 was already
+  accepted.  USER DECISION: ranges are RECTANGLES.  parse_cmp's range
+  construction dropped the diagonal check; the range walks were
+  already rectangular; REGR keeps its own 1-D requirement (Error 2 —
+  the old manual-table test re-anchored on REGR).  Tests flipped:
+  "err range not row/col" -> "err regr not row/col"
+  (REGR(A1>B2,C3)=2), "range diagonal" -> "range rectangle"
+  (SUM(A1>B5)=67 on that sheet).
+- USER REQUEST: the Col> header shows the REF index — "A (1)",
+  "B (2)", ..., "AA (27)" (1-based, with the space; visual aid only).
+  cs_col_hdr() (cells.c) renders it; draw_columns uses it when it
+  fits the column width (narrow columns fall back to the plain name,
+  clipped to 2 chars as before).  cs_col_name stays PURE for
+  everything that reads coordinates.  FLAGGED: cs1.txt was
+  REGENERATED (the Col> line only — computed as "Col>" + per-column
+  "|"+name(idx) ljust(colw) + G's separator '|', 71 bytes as before);
+  the README layout sample shows the new header.
+- VERIFIED: --test 277 ok; pty: ;D F with A1>REF(A1,B1) (A1=B1=5)
+  clears the rectangle A1..E5 (the E5 victim value gone, F5 outside
+  survives, no error); the idle diff EXACT against the regenerated
+  cs1.txt; warning-free build.
+
+## BATCH (branch "ref-val", docs): documentation pass for the new language
+- README: the ref-val section is now a full chapter ("The expression
+  language: references, values and ranges") with worked examples for
+  VAL, REF, dynamic ranges, the range functions (incl. multi-area
+  SUM(A1>A5,B1>B3) and REGR with a dynamic range), comparisons vs
+  ranges, SET/RECALC in conditionals (the user's
+  (1):SET(REF(C1,C2),VAL(B7));0:1, the countdown, the fight/limit
+  case, the honest-marking note), and the dialog integration.
+- AGENTS.md: the ref-val record carries the same worked examples (all
+  pinned in --test).
+- help.c: a THIRD help page (flagged, boxed format, page1->2->3 flow)
+  summarizing the new language features.
+- --test: +14 pins in a "documented examples" block - EVERY example
+  shown in the docs is backed by a check (the user's formula with the
+  target verified at B3, multi-area SUM/CNT, SET copying text AND
+  number via coercion, REGR(REF(1,1)>REF(1,5),B1) + SLOPE, both
+  conditional branches, the dynamic VAL lookup).  277 ok total.
+- NOTE: notes/*.txt (the manual OCRs) are historical records - NOT
+  updated.
+
+## BATCH (branch "ref-val", follow-up: honest SET marking + dialog ranges):
+- USER REPORTS: (1) the always-true SET formula (1):SET(REF(C1,C2),
+  VAL(B7));0:1 works but spins ;R A to the 1000-pass limit — every SET
+  marked the sheet changed even when the value was identical; (2)
+  REF(...)>REF(...) typed into the ;D From-To dialog answered "bad
+  range coord" — the dialogs parsed STATIC coordinate text only.
+- FIX 1: exec_set_stmt snapshots the old cell state (type/value/just/
+  cont) and calls cs_mark_sheet_change() ONLY on a real change
+  (allocation, type flip, numeric value diff, text content/just diff).
+  cs_recalc_last_passes (extern) records the last driver run's pass
+  count.  --test: an idempotent SET settles (passes <= 2, refires when
+  the source changes), the countdown still iterates.
+- FIX 2: cs_eval_formula's core refactored into cs_eval_typed(); new
+  cs_eval_range(s, &c1,&r1,&c2,&r2) accepts a Range or a single
+  Reference.  cs_coord_text() (cells.c): static parse first, then the
+  evaluator — wired into Goto, the copy from/to parses, ;D R/C (via
+  del_range_text: parse_del_range first, then the evaluator's wanted
+  part) and ;D F, the print corners, the fileio write/load corners.
+  Failure keeps each dialog's own message.  CAVEAT (documented): the
+  dialog expressions run the full evaluator — a conditional with SETs
+  typed into a prompt executes.
+- VERIFIED: --test 264 ok; pty: ;D R with REF(1,C2)>REF(1,C3) deletes
+  rows 2..3 (the victim value vanishes, no bad-range message), Goto
+  REF(2,4) lands on B4, the idempotent SET settles under ;R A with no
+  limit message; cs1.txt idle EXACT; warning-free build.
+- HARNESS: verify dialog flows by rendering ONE continuous log at the
+  end (the replay shows the final state) — log-switch snapshots keep
+  missing the state changes (the app paints in whichever window is
+  open when the keys are processed).
+
+## BATCH (branch "ref-val": first-class references, VAL/REF, dynamic ranges):
+- USER SPEC (option 3 chosen after discussion): a bare cell identifier
+  evaluates to a REFERENCE value; VAL(cell) retrieves the numeric
+  value explicitly; REF(col,row) builds one from one-based numbers
+  (dynamic: REF(VAL(B1)+1,5), REF(A1,5) works via coercion); '>' between
+  two references builds a Range, between numbers compares; range
+  functions take ranges through the one evaluator (the parse_arg/
+  AK_RANGE special case is DELETED); SET's target must be exactly one
+  Reference; RECALC(ref) advisory.  OPTION 3 = references coerce to
+  values where a value is consumed (val_deref): numeric -> number,
+  TEXT -> string (old behavior), empty/error -> Error 1.  Backward
+  compat waived but option 3 keeps the whole existing suite alive.
+- IMPLEMENTATION: Val {num,str,type,ref,rng,err,good} + VT_NUM/STR/
+  BOOL/REF/RANGE + CsRef/CsRng (0-based).  val_deref() is THE coercion
+  helper; derefs are LAZY (at the operator/argument use, never eagerly
+  after parse — refs must survive to parse_cmp for the '>' overload).
+  parse_cmp builds the Range (normalize + straight-line check -> Error 2)
+  BEFORE any deref.  FN_REF/FN_VAL in the fn table (SET/RECALC stay
+  OUTSIDE it: as operands -> Error 4 unchanged).  csn_integer_part()
+  (csn_trunc+sub) for the REF integer checks; limits 1..127/1..255.
+  exec_set_stmt/exec_recalc_stmt sub-parse with the typed evaluator
+  (target = VT_REF, no deref; value derefs).  cs_eval_formula derefs
+  the top-level result and rejects a Range result (Error 6).
+  side_effect_stmt now returns 2 + *err on failure — run_branch's dead
+  `r == 2` check came alive (failed SETs previously silently no-op'd!).
+- ERROR MAP: type mismatch 6, diagonal 2, REF out-of-limits/bad coord 1,
+  fractional REF 0, unknown fn 4, malformed 3/7.  A top-level '+A1>A5'
+  COMPARES (the leading '+' is a numeric formula; the unary deref) —
+  two-ref '>' as a CONDITION needs VAL(); ranges only survive as
+  function arguments.
+- VERIFIED: --test 256 ok (203 pre-existing UNCHANGED + 53 new: refs,
+  REF errors incl. limits/fractional/arg-count, VAL empty/text/error,
+  all four range spellings, reversed normalize, diagonal 2, the range
+  fns, comparisons vs ranges, SET with REF/dynamic targets + no partial
+  writes, conditional branches with refs, SET/RECALC(ref) interaction,
+  SET-as-operand 4, two-value-pieces 7); pty: the countdown iterates
+  under the new language ((VAL(A1)>0):SET(A1,VAL(A1)-1);RECALC();...),
+  SUM(B1>B4)=100 live, two fighting SET formulas hit the 1000-pass
+  limit ("Recalculation limit reached"), VAL(empty) -> Error 1;
+  cs1.txt idle EXACT; warning-free C89 build.
+- HARNESS: the pty write-deadlock still bites on entry bursts — drains
+  before sends; the cursor-stays-after-commit rule put repeated values
+  in ONE cell (use ^Z/goto between entries); expect anchors on values
+  that appear in earlier paints match STALE content.
+
+## BATCH (branch "notation": per-cell (auto)/(dec)/(sci) — 2026-11-12):
+- USER SPEC: a numeric cell's notation settable via ;F: the menu gains
+  N)otation (auto)/(dec)/(sci) — small letters, the cell's state; N
+  cycles auto -> dec -> sci -> auto.  (sci) = always scientific ("!n!"
+  when even exponential does not fit); (dec) = always decimal, too
+  wide: keep the first width-1 chars and show '*' as the LAST symbol
+  (the user looks the full value up in the contents line); (auto) =
+  the manual's default behavior.  State saved with the cell.
+- IMPLEMENTATION: Cell.notation (0=auto,1=sci,2=dec); cs_fmt_num gains
+  a notation param (the dec branch re-checks `need` against bufn and
+  falls to "!n!" for pathologically huge values; the sci branch fits
+  exponential then "!n!"); callers: cell_render (the cell's notation),
+  what_heading, print.c reports — the contents line stays
+  notation-INDEPENDENT (the lookup view).  ;F: label
+  "P)recision (%d) or N)otation (%s) or W)idth (%d) or F)orm mode (%s)"
+  with "auto"/"dec"/"sci" words; N cycles (n+2)%3 (encoding order!);
+  an empty cell is allocated (CE_ALLOC, "can't create" budget) so the
+  attribute sticks like the per-cell prec.  cs_free_cell keeps
+  notation (like prec/formf, per the survival policy); cs_clear_all
+  resets.  Copy rides along (struct clone).  SAVE/LOAD: 2 bits packed
+  into bits 5-6 of the per-cell prec byte ((prec+1)&31 | notat<<5) —
+  the CSD4 layout is UNCHANGED, old files load as (auto); the load
+  unpacks in BOTH the text and numeric branches.
+- VERIFIED: --test +13 (exact strings: auto/sci/dec fits, dec's '*'
+  truncation "123456789*" and "0.0000735*", dec does NOT fall back
+  where auto does ("1E+3" vs "1234.*" at width 6), sci's "!n!",
+  dec prec 0, the CSD4 round trip for (sci) and (dec)+prec);
+  pty: the menu shows (auto) -> N -> (dec) with the window rendering
+  "123456789*", N -> (sci), N -> (auto), and an isolated save/load
+  round trip keeps (dec) ("SAVED", reload, menu (dec), window
+  "123456789*").  cs1.txt idle EXACT.  On branch "notation".
+- CRASH LESSON: my first label sprintf DOUBLED the parentheses
+  ("N)otation ((auto))" — format string + parenthesized words) and
+  overflowed label[72] -> macOS FORTIFY __chk_fail (EXC_BREAKPOINT,
+  silent app death).  The crash report
+  (~/Library/Logs/DiagnosticReports/calcstar-*.ips) named
+  __sprintf_chk + format_cmd +336 — check there FIRST for silent
+  curses-app deaths.  Buffer widened to 88.
+- HARNESS: (a) `expect -exact "X"` immediately followed by `send` is
+  UNSAFE — expect stops reading at the match while the app keeps
+  painting (the panel!) -> pty write-deadlock; ALWAYS `expect timeout`
+  between a match and the next send.  (b) Repeated anchors
+  ("Command > ") match STALE buffer content in long multi-stage
+  scripts -> keystrokes cascade into entries (the dialogs "never
+  opened"); keep each concern in its OWN short script.
+
+## BATCH (master: ;W heading display fix — 2026-11-12):
+- USER CORRECTION (two rounds): (1) the ;W fields were SWAPPED — at an
+  empty A7 with A1="A1" it printed "row, column  = A1,-"; the ROW
+  heading is the cell in COLUMN A at the cursor's row and the COLUMN
+  heading is the cell in ROW 1 at the cursor's column, so it must read
+  "= ---,A1".  (2) The display is CONTENT-BASED, not visibility-based
+  (my first plan inferred a "show only when scrolled off" rule — the
+  user's A7 example, with row 1 VISIBLE and still showing A1's
+  content, killed it; the manual's text agrees: always show, dashes
+  when a heading is missing).
+- IMPLEMENTATION: what_heading(cell, col, out) — text -> cont, numeric
+  -> cs_fmt_num with the cell's prec/colp prec (flagged choice: numeric
+  headings display their value), input formula -> "In!", else "---"
+  (three dashes, flagged).  what_cmd reads cs_cell(0,curRow) for the
+  row field and cs_cell(curCol,0) for the column field.
+- VERIFIED pty: the user's correction sheet (A1..A4, cursor A7) ->
+  "row, column  = ---,A1"; A12 -> "= ---,Cell A1"; H1 (empty) ->
+  "= Cell A1,---"; H12 (A12/H1 filled) -> "= Cell A12,Cell H1";
+  numeric A5=42, cursor C5 -> "= 42.00,---" (and A3 with A1=42 ->
+  "= ---,42.00" — the numeric in column A is the COLUMN heading).
+  --test all pass; cs1.txt idle EXACT.
+- HARNESS: anchors on the message text are fine (one inverse chunk);
+  beware wrong EXPECTATIONS, not wrong output — w3 first ran with a
+  mis-derived expected string ("42.00,---" for a numeric in A1 read
+  at A3, which is correctly "---,42.00").
+
+## STATE (2026-11-12): master = a40ba66..55a3e62
+- master now carries the FULL ref-val line: first-class references
+  (VAL/REF, rectangular '>' ranges, option-3 coercion), SET/RECALC
+  with conditionals, honest SET change marking, cs_eval_range in the
+  dialogs, the documentation pass (README chapter, help page 3), and
+  the column headers "A (1)".. (cs1.txt's Col> line regenerated for
+  it — flagged visual deviation).  Pushed to origin.  The "turing",
+  "notation" and "ref-val" branches are kept as historical pointers.
+- CLEANUP: 5827fba had accidentally committed .DS_Store and the
+  test.CSD scratch fixture (swept in by a git add -u); 55a3e62
+  untracked both and ignore-listed them.
+- Future batches branch from master.
+
+## BATCH (branch "turing": overrun message + scrolling edit field — 2026-11-12):
+- USER REQUESTS: (1) when the 1000-pass iteration cap is reached, an
+  error message must stay visible (success vs overrun must be
+  distinguishable on the resting screen); (2) the edit field must
+  scroll horizontally for long formulas, sliding BACK when backspace
+  shrinks the text; both must work on a resized (e.g. 120x30) terminal.
+- (1) ROOT CAUSE: the driver DID paint "Recalculation limit reached",
+  but every caller repaints right after and wiped it (recalc_cmd's
+  redraw after cs_recalc_all; entry_commit's redraw after
+  cs_commit_entry).  FIX: the driver sets cs_limit_hit (cleared at
+  each driver top); cs_recalc_limit_hit() getter +
+  cs_recalc_limit_reset() for the non-driver paths; the callers
+  re-paint the message as the LAST status action: recalc_cmd (after
+  redraw + errq sticky), entry_commit (both paths), the ?-calculator
+  (which now ALSO runs the driver — it never did, a gap vs the
+  documented behavior; the overrun note replaces the "=..." answer),
+  the ;A course (per-commit + after the final cs_recalc_all).
+- (2) draw_editline_idle paints the SUFFIX that fits
+  cs_scrw()-EDITTEXT_X (caret is always at the buffer end ->
+  right-anchored window), padded to the full width via cputn (no
+  ghost chars when the window slides back on backspace);
+  place_cursor mirrors the same off computation.  All per paint from
+  the live screen size -> resizes re-window the entry immediately
+  (KEY_RESIZE -> cs_draw).  place_cursor clamps x as before.
+- VERIFIED: pty overrun = 1000 passes ticked (A1=1, A2 counter,
+  C4=+(A1>0):SET(A2,A2+1);...) and the resting screen shows the
+  message (render line 24); scroll at 80x24: the 70-char formula
+  paints the suffix ((A1<A2)...:"al, + scrolled off) and backspace
+  steps the window back index-by-index (A2)->(<A2)->(1<A2)->(A1<A2)
+  — head chars reappear; 1234567890 + 2 DEL -> 12345678; 120x30: the
+  full 70-char formula visible on the edit row (row 29; layout
+  adapts); mid-entry resize 80->120 via `exec stty rows 30 cols 120
+  < $spawn_out(slave,name)` re-windows live (90 chars fully visible).
+  --test all pass; cs1.txt idle EXACT.
+- HARNESS: (a) the pty write-deadlock bites HARD on long typing bursts
+  (69 chars x full redraw each): use `send -s` with
+  `set send_slow {1 .01}`; (b) anchors on entry TEXT are useless (the
+  head chars appear in early paints - expect matches stale buffer
+  content): verify via log-switch SNAPSHOTS, and remember a snapshot
+  window only captures output DURING it (switch the log BEFORE the
+  state-changing keystroke); (c) `exec stty rows N cols M <
+  $spawn_out(slave,name)` resizes the spawned pty (SIGWINCH ->
+  KEY_RESIZE).
+
+## BATCH (branch "turing": driver autonomy + live per-pass display — 2026-11-12):
+- USER REPORT: ;R A on the counting sheet needed an ENTER keypress per
+  pass; the values should also display at each iteration.
+- ROOT CAUSE (real bug): cs_poll_escape restored nodelay FALSE after
+  its poll — but it runs INSIDE the driver's passes (per-statement ESC
+  poll in run_branch), so the driver's own per-pass getch() ran
+  BLOCKING after the first statement had executed: one ENTER per pass.
+  ;R E never hits it (single cs_recalc_entry, no driver loop).
+  FIX: screen.c keeps the wanted mode in cs_kb_nodelay;
+  cs_kb_nodelay_set(on) sets flag+nodelay; cs_poll_escape restores the
+  WANTED mode; the driver brackets its loop with set(1)/set(0).
+- FEATURE: while iterating, cs_draw() repaints the window after every
+  changed pass (values update live), then the pass message is
+  repainted (cs_draw wipes the status rows).  Only while iterating —
+  the plain one-pass ;R/commit repaints are untouched (cs1.txt idle
+  byte-exact).
+- VERIFIED: headless trace A3=1 sheet = commit->2, passes 1-8 count
+  3..10, pass 9 the "done" strres transition (changed=1), pass 10
+  clean -> settle; pty: ;R A iterates 1..9 messages with NO keystrokes,
+  live draws show 3.00..9.00, settled screen A3=10.00/C4=done;
+  ESC mid-loop on a long counter (SET target != formula cell!) ->
+  "User interrupted execution"; ;R A on the settled sheet = one silent
+  pass; --test all pass; cs1.txt idle EXACT.
+- GOTCHAS: (a) SET(A1,A1+1) where A1 holds the formula DESTROYS the
+  formula (plain-value write) — the loop self-terminates; ESC tests
+  need the SET target in a DIFFERENT cell than the formula.  (b) curses
+  diffing dedups identical repaints: one message per pass appears in
+  pty logs even though the code paints it twice (start + post-draw).
+  (c) probe binaries linked from src/*.c go STALE after source edits —
+  re-link cc ... before every probe run (this bit twice).
+- RETRO-DIAGNOSIS: the previous batch's "pty lost keystrokes" chaos was
+  THIS SAME BUG — the queued keys were consumed as continue-presses by
+  the blocked driver's getch.
+
+## BATCH (branch "turing": iteration stability fix — 2026-11-12):
+- USER BUG REPORT: the sheet A3=5, A4=10, C4=(A3<A4):SET(A3,A3+1);"counting";
+  RECALC(A3):"done" — ;R E counted fine, but ;R A spammed "DBG mark" (a
+  leftover debug fprintf in cs_mark_sheet_change) and ran ~1000 passes.
+- ROOT CAUSE (real bug): cs_recalc_entry compared the stability via
+  csn_cmp(&c->val,&old) AFTER csn_zero(&c->val) — i.e. it compared ZERO
+  against the old value, so EVERY nonzero stored cell (A3=10, A4=10)
+  reported a phantom change on every pass and the loop never broke.
+  The --test countdown passed only because its fixed point was all zeros.
+  FIX: capture old, evaluate, then compare the NEW value against OLD
+  (csn_cmp(&val,&old)) before storing; also track strres changes
+  (appeared/vanished/content-diff) so a loop whose only per-pass change
+  is the string result still keeps the pass dirty.  The --test pins the
+  user's exact sheet now ("iteration settles: A3 = 10" / "C4 = done").
+- DBG removal: ALL temporary fprintf traces are gone (checked grep DBG src/).
+- INTERACTIVE VERIFICATION (headless traces in the pty log): the commit of
+  the user's formula ran driver passes 1..6 (SET passes for 6,7,8,9,10,
+  pass 5 = the "counting"->"done" strres change, pass 6 changed=0 ->
+  STABILIZED, no ENTER pressing, clean screen); ;R A on the settled sheet
+  = exactly one pass (always_one=1), changed=0, returns by itself.
+- HARNESS GOTCHA (important): a pty WRITE deadlock — when the app's
+  output burst exceeds the pty buffer while nobody reads (script in
+  send/sleep/log_file switch), the app blocks on write and later sends
+  queue up unread: keys "vanish", screens freeze mid-repaint, later
+  keystrokes cascade into wrong states.  Recipes: (a) `expect timeout`
+  drain BEFORE every send; (b) log_file switches are dead zones — the
+  app can block there forever if it paints during the switch; (c) never
+  anchor on strings the app interleaves with inverse-video escapes
+  ("done<" never exists in the raw; "Calculating ... (pass N)" is one
+  inverse chunk and IS anchorable); (d) deterministic anchors beat
+  visual ones — the user's sheet settles at pass 6 by construction.
+  (e) expect connects child STDERR to the pty, so fprintf traces DO land
+  in log files — great for diagnosing, but they change the output volume
+  and hence the deadlock timing (remove traces before judging timings).
+
+## BATCH (branch "turing": side effects + extended conditionals + iteration):
+- USER SPEC: SET(cell,value) / RECALC() / RECALC(cell) as side-effect
+  functions (no value, only as statements in conditional branches);
+  branches as ;-separated statement lists (0+ side effects, exactly one
+  value piece, executed in order, only the selected branch runs);
+  RECALC = a REQUEST: the drivers iterate whole-sheet passes until a
+  pass changes no stored value / 1000 passes (CS_MAX_PASSES) / ESC
+  ("User interrupted execution"; the limit: "Recalculation limit
+  reached"); the status: "Calculating ... (pass N)".  All decisions:
+  agreed (see the plan in the transcript).
+- IMPLEMENTATION:
+  * parse_condexpr REWRITTEN: DEFERRED branch execution (the parser is
+    a direct evaluator - the OLD code parsed BOTH branches; the
+    unselected branch must not run its side effects): branch_end()
+    scans the branch extents (the ':' / ',' / ')' at depth 0 outside
+    quotes); the branch texts are COPIED and sub-parsed in isolation
+    (P sub) - the nocond flag is GONE (nested conditionals now nest
+    properly inside parentheses; an unparenthesized ':' belongs to the
+    outermost conditional).
+  * run_branch(text, rv): the statement splitter (';' depth/quote
+    aware) + side_effect_stmt (SET/RECALC detection) + exec_set_stmt
+    (the value parsed first, then cs_set_num/cs_set_text with the
+    \r/\l/\c escapes; the target = cs_parse_coord; cs_ensure_room for
+    a new cell; cs_recount_entries + cs_mark_sheet_change) +
+    exec_recalc_stmt (the request flag).  Exactly one value piece per
+    branch else Error 7; a side effect as an operand: the fn table has
+    NO SET/RECALC entries -> Error 4 (unknown fn).
+  * eval.c: cs_run_recalc_passes(always_one): the driver (nodelay ESC
+    poll, cs_msg("Calculating ... (pass %d)") per pass, the stability =
+    a pass changing no stored value, the 1000-pass cap -> "Recalculation
+    limit reached", ESC -> "User interrupted execution");
+    cs_recalc_entry tracks the value changes (the stability) +
+    KW_ABORT (13) = the user interrupt (the cell keeps its old value,
+    no errq, no sticky).  Drivers: cs_recalc_all(always_one=1); the
+    commit's numeric path + the ?-calculator: cs_run_recalc_passes(0)
+    after the evaluation; the KW_ABORT commits return 0 (the cell
+    untouched, no sticky).  ';' typed INSIDE an entry now INSERTS the
+    separator (the menu stays available when idle - main.c).
+  * screen.c: cs_poll_escape (nodelay+getch, 1 = ESC) - the parser's
+    per-statement poll.
+- TESTS: --test +12 checks (SET eval-first, the text escapes, the
+  branch exclusivity, the error mapping, the parenthesized nesting,
+  the countdown iteration 5..0 via cs_recalc_all) - all pass (188 ok);
+  pty: the limit case (a never-stabilizing incrementer -> "Recalculation
+  limit reached"), a working countdown (B2 -> "finished"), the ESC
+  interrupt mid-loop ("User interrupted execution") - all matched.
+  cs1.txt idle EXACT. **On the branch "turing"** (not master).
+- HARNESS LESSONS: (1) expect timeout does NOT abort; exit 0 proves
+  nothing - match distinctive strings only; (2) the script's own ESC
+  keys RACE the loops (the driver's ESC-poll catches them mid-run -
+  the it2's "0.00" matched at pass 1 and the ESC killed the countdown
+  at pass 2): wait for the countdown's END marker (A1's "0.00" paints
+  only after the loop) before sending ESC; (3) add expect-timeout
+  drains before log_file switches (the final repaint otherwise lands
+  in the next window); (4) test data must not be coordinate-shaped
+  ("R1"/"T4" are real cells - the ref shifter/dep check treat them as
+  references); (5) log_file captures stderr too (DBG traces work).
+
+## BATCH (;D prompt labels + the '>' keep-prefill rule):
+- USER SPEC: the ;D prompts read "Delete rows (From>To)" /
+  "Delete columns (From>To)" / "Delete (From>To)" (no example hints),
+  and a leading '>' must NOT clear the prefilled row/column/coord -
+  it seeds the answer as prefill + '>' ("2>" + "5" = rows 2..5).
+- IMPLEMENTATION: cs_prompt_str refactored into prompt_str_core(pr,
+  dflt, out, maxlen, keepgt) - the '>' rule seeds buf = dflt + '>'
+  when n == 0; cs_prompt_str = core(keepgt=0) (unchanged behavior for
+  the ;F dialogs); NEW cs_prompt_range = core(keepgt=1) for the R/C
+  prompts. cs_prompt_coord: setmode 2 = append-mode + the same '>'
+  rule (the F prompt). cs.h: cs_prompt_range declared.
+- pty (dd3/dd4): the labels ✓; the '>' seeding paints "…(From>To) 1>",
+  "…(From>To) A1>", "…(From>To) C2>" (the prefill = the cursor
+  position at prompt time); the replace-behavior for non-'>' keys ✓
+  ("9" replaces); the incomplete seeded "2>" + RETURN -> bad range
+  coord ✓; the dep refusal with the cursor-dependent cell name
+  (the refusal names the CELL HOLDING the reference - C1 for a
+  formula at C1, NOT the cursor position).
+- HARNESS LESSONS (again, sharper): (1) expect timeout does NOT abort
+  a script and exit 0 proves nothing - a checklist is only as good as
+  its most distinctive match; (2) test data must not be coordinate-
+  shaped ("R1".."R4" are cells in column R - the dep machinery
+  correctly refused the delete and desynced the script); (3) render.py
+  misrenders partial-update streams with \x08 (prompt repaints) - read
+  the raw escapes (the \x08 is the cursor repositioning over the
+  prefill char) or match strings instead; (4) when a script section
+  desyncs, LATER "matches" may be stale paints - split the raw at
+  [H[2J and inspect frames.
+- ALL VERIFIED: build warning-free, --test all pass, cs1.txt idle
+  EXACT. The dd4 run's final empty sheet is CORRECT (the script's own
+  ranges deleted all the data: rows 3..4, then rows 1..3, then the
+  C1:D3 clear).
+
+## BATCH (;D range deletes + F)rom-To):
+- USER SPEC: ;D R asks for a range prefilled with the current row
+  ("1"), ;D C prefilled with the current column ("A"); "1>5"/"A>D"
+  delete the inclusive range; a full coordinate range is accepted and
+  only the wanted part is used (A1>C3 = rows 1..3 / cols A..C); NEW
+  F)rom-To clears a rectangle like ;D E per cell (no dep check, verify
+  Y/N - user decisions). Menu string: "Delete: A)ll R)ow C)olumn
+  F)rom-To E)ntry" (flagged deviation - the manual deletes one line).
+- INPUT PARSER: parse_del_side(s, want, &c, &r) - want=1 (rows): a bare
+  number OR a coordinate (row taken); want=0 (columns): 1-2 letters OR
+  a coordinate (column taken); bare numbers are INVALID for columns
+  and letters-only for rows ("x>5"/"5>7" -> bad range coord). ALWAYS
+  the full form: ">5" with an omitted left side is invalid (user
+  decision). parse_del_range(s, want, &a1, &a2) splits at '>',
+  normalizes (5>1 -> 1..5).
+- MECHANICS: cs_delete_rows(r1,r2)/cs_delete_columns(c1,c2) (generalized
+  exports; cs_delete_row/column removed): refs BEYOND the range shift
+  by -n via the NEW cs_shift_refs_n (delta-based; cs_shift_refs
+  refactored into shift_refs_core(s, iscol, at, delta, ge) - insert=ge+1,
+  delete=ge0-1); colw/colp shift for columns; window/lock/cursor follow
+  the gap (decrement above r2/c2, clamp into the range otherwise).
+  dep_check_range walks every line and merges the coordinate list -
+  SAME refuse path as before (user: keep). cs_clear_range(c1,r1,c2,r2)
+  for F.
+- TESTS: --test +range cases (rows 1..2 shift, col formats shift by the
+  range width, cs_clear_range pool bookkeeping) - all pass; pty
+  checklist dd2.exp: prefill prompts, 2>3 rows (Test 04 shifts up),
+  B>C refusal with the merged message, A1>B2 clear, x>5/5>7 error
+  paths - exit 0, idle diff EXACT.
+- BIG HARNESS LESSON: my first pty test data "R1".."R4" are LITERALLY
+  VALID COORDINATES (column R!) - the dependency machinery treated the
+  TEXT cells as formulas referencing R-cells and REFUSED the row
+  delete (correctly!), desyncing my guessed script for an hour. Use
+  non-coordinate test data ("Test 01" / "Alpha"); a checklist expect
+  is only proof if it can ONLY match the post-state. Also: expect
+  timeout does NOT abort the script - exit 0 alone proves nothing
+  without distinctive matches.
+- render.py quirk: partial-update streams with \x08 can misrender
+  (prompt repaints) - verify via matched strings, not the painted
+  frame, when the frame comes from a partial update.
+
+## BATCH (case-insensitive coordinates; docs):
+- USER REQUEST: ;G/TAB should accept lowercase ("most users don't care
+  to type uppercase"). FINDING: the formula parser and all reference
+  scanners ALREADY folded case (is_coord_ahead matches a-z,
+  parse_coord_tok uppercases into cont); cs_parse_coord was the lone
+  uppercase-only holdout - and it gates Goto/TAB, copy ranges and the
+  save/load corners.
+- FIX: cs_parse_coord folds a-z via a col_letter() helper (third-letter
+  rejection uppercase-checked too; "abc1"/"b0" still rejected).
+  Stored coordinates stay UPPERCASE (the formula normalizer already
+  uppercases coordinate words into cont - display/files unaffected).
+- TESTS: --test +5 direct cs_parse_coord cases (b3, aB7 = AB7 = col 27,
+  t10, abc1 rejected, b0 rejected). Ran ONLY --test per user request
+  (no pty/idle-diff cycle this batch).
+- DOCS: README key-table note (coordinates accept either case
+  everywhere: Goto/TAB, copy ranges, save/load corners, formulas);
+  AGENTS.md invariants bullet (case-insensitive coordinate input).
+- GOTCHA: my first aB7 expectation was wrong - "aB" is the two-letter
+  column AB (col 27), not A+mixed-case.
+
+## BATCH (three user-reported bugs fixed; CSD4):
+- BUG 1 (ghost digits when scrolled right): cell_x() positions columns
+  LEFT of winCol at the screen margin (x=5) and draw_rows rendered them -
+  a wide column's 38-char render smeared its digits into the separator
+  gaps (the user's '7'/'8' = B's right-justified string at x15/26/37,
+  matched exactly). FIX: draw_rows + draw_headers skip columns in
+  [lockCols, fc), fc = max(winCol, lockCols). pty: AD..AI view clean.
+- BUG 2 (column delete lost the column's format): delete shifted cells
+  but not colw[]/colp[]. FIX: delete_cmd refactored into exported
+  cs_delete_row(int)/cs_delete_column(int) (cs.h) - cells + refs shift,
+  the column's width/precision shift with it (last col resets to
+  defaults), winRow/winCol/lockRows/lockCols follow the gap (decrement
+  when right of/below the deleted line). delete_cmd keeps dep_check +
+  verify, then calls the helper. --test: colw/colp follow, value lands
+  in A. pty: A shows 9.000000000000000000000000 (38/24) after delete.
+- BUG 3 (All-save + load at A1 shifted everything): the loader anchored
+  the FIRST DATA CELL at the requested corner; manual 14-9 says the
+  load position anchors the FILE's upper-left corner. FIX: format bumped
+  to CSD4 - the saved range's origin (c1 byte + r1 LE u16) is written in
+  the HEADER after the magic; loader reads it unconditionally, base =
+  stored origin (first-cell/bascc/have_base logic deleted). All-mode
+  saves pass (0,0) -> All+load(A1) = identity. CSD1/CSD2/CSD3 all
+  refused with READ ERROR (user: no backwards compat needed - re-save).
+  --test: load-position case updated to range-corner semantics
+  (block A20..C23 at E10: A21->E11, B21->F11, A22->E12; edge-drop reload
+  now A21->A2/B21->B2/A22->A3); NEW regression: All+load(A1) identity
+  with B2=5, B3=+B2*10 - formula unchanged, ;R A evaluates 50.
+- VERIFICATION: --test all pass (build warning-free); pty checklists
+  (script exits 0 = every match hit) for all three scenarios; cs1.txt
+  idle EXACT.
+- HARNESS LESSON: log_file switching cannot capture IDLE states (an
+  idle program emits nothing -> 0-byte logs). Verify states by EXPECT
+  MATCHES (checklist scripts): each state-changing send followed by
+  expect -exact of a string that only exists in the new state; script
+  exit 0 = whole checklist passed. Batched multi-key sends desync
+  scripts - one send per expect, always.
+
+## BATCH (trig -> RADIANS + inverse-trig round38 + sqrt relative Newton):
+- USER TEST TABLE (08-14) drove this: sin(1E-20), atan(1E-20) expected
+  1E-20 (radians!); sqrt(1E-998) returned garbage; tan(atan(123456789.
+  123456789)) was ...789000005056921.
+- TRIG SWITCHED TO RADIANS (user decision; the degree convention was a
+  flagged assumption, the trig set is not in the manuals): sin/cos reduce
+  mod 2*pi, fold at pi (sign) and pi/2 (cos/sin swap) - constants PI,
+  PIH = pi/2 (DIVISION - scale10(pi,-1) is pi/10, NOT pi/2! bit me hard),
+  PI2 = pi+pi. atan returns radians: complement identity FIRST
+  (atan(x) = pi/2 - atan(1/x) for x > 1: one division, 2-term series,
+  keeps (1/x)'s digits; halving only for 0.5 <= |t| <= 1), then the
+  halving chain; NO rad2deg tail. ASIN(+-1) = +-pi/2. acos/asin/atan
+  round_at 38 (others round_at 30) - round30 generalized to round_at.
+- DEG/RAD parser aliases of DEGREES/RADIANS (user request).
+- sqrt Newton: RELATIVE convergence |dy| < |y|*1e-40 (old absolute 1e-40
+  exited after ONE step for tiny args: sqrt(1e-998) = 2.5e-498).
+- RESULTS (all measured, pty-verified): sin(1e-20) = atan(1e-20) = 1e-20
+  EXACT; atan(1e20) = pi/2 - 1e-20 EXACT;
+  tan(atan(123456789.123456789)) = ...789000000000000 (was ...000005056921);
+  sqrt(1e-998) = 1e-499 (canon E-498); chain in radians = exactly
+  3*pi - 9 = 0.4247779607693797153879301... (asin(sin(9)), 9 rad in
+  (pi/2,pi)). ln(1+1e-20) = 9.999...e-21 is CORRECT (true value; the
+  truncating display shows ...9999 - documented, user accepted).
+  sqrt(1e-998) displays 0.00 at prec 2 (fixed form fits - faithful
+  truncation, user accepted; verify via *1e498).
+- TESTS: --test trig battery rewritten in radians (SIN(PI()/6) = 0.5,
+  TAN(PI()/4) = 1, ATAN(1) = PI()/4, ASIN(1) = PI()/2, ACOS family,
+  DEG/RAD aliases, tiny-arg pass-through, round trips) - 165 ok.
+  differential harness: tests/precision_ref.py now radians throughout;
+  ZERO over-tolerance; inverse-trig deviations collapsed to 1e-34..1e-36
+  (round38+complement). cs1.txt idle EXACT.
+- HARNESS LESSONS: (1) guess-based expect patterns desync pty scripts -
+  use loose drains while measuring, then re-run with MEASURED patterns;
+  (2) pty frames can lag one query (refresh timing) - align by VALUE, not
+  by frame count; (3) /tmp scratch binaries must be RELINKED after make -
+  a stale radprobe made the PIH bug look unfixed; (4) scale10(x,-1) is
+  x/10 - use division for pi/2!
+- Docs: README trig section + precision table now radians; AGENTS.md
+  invariants + reference strings updated (degree chain =9 retired).
+
+## BATCH (precision documentation + permanent differential harness):
+- All doc examples verified against the LIVE binary via pty (docex.exp)
+  before being written down: chain -> 9.000000000000000000000002, sqrt(2)
+  -> 1.414213562373095048801688, pi() -> 3.141592653589793238462643,
+  sin(30) -> 0.500000000000000000000000, calculator -> =1.414213562373095048801688.
+- README.md: engine section updated 18 -> 40 digits (was stale!), new
+  "Precision at a glance" block with the verified example table, the
+  comparisons-see-honest-digits note and the tests/ harness pointer.
+- AGENTS.md: precision-era reference strings pinned under the build/test
+  step (canon + fixed-decimal values, never re-derive); decimals-vs-
+  significant-digits note in the invariants; harness pointer.
+- NEW tests/: precision_ref.c (C89 dump harness, 25 inputs x 9 fns at 38
+  decimals, builds warning-free) + precision_ref.py (150-digit decimal
+  reference; with an engine dump as argv it runs the comparison itself,
+  exit code 0 on success). Deliberate exception to the no-scratch-commits
+  rule (user approved).
+- Verification: harness run clean (zero over-tolerance), --test all pass,
+  cs1.txt idle EXACT.
+- Stale-doc trap: README had "18 digits" from a pre-40 batch — grep the
+  docs for old precision numbers when the engine changes.
+
+## BATCH (visible precision 12 -> 24, user decision):
+- USER POLICY (standing, recorded in AGENTS.md): deviations from the
+  manuals are allowed when faithful in spirit + clearly beneficial —
+  flag every one, never silently.
+- CHANGES: CS_MAX_P 12 -> 24 (cs.h); format dialog prompt label
+  "precision(0 - 24)" and message "Prec. must be 0 - 24" (both preserved-
+  string updates, flagged); the ?-calculator follows at 24 (eval.c
+  cs_commit_entry calculator path + main.c eval_pending) — %24s is a
+  MINIMUM width so 26+-char answers simply widen the status field
+  (verified: "=1.414213562373095048801688"). cs_fmt_num is width-driven,
+  no change needed; save format unaffected (prec byte).
+- RATIONALE: 24 decimals sits inside the 30-digit honest core (round30)
+  with 6 digits of margin — the "display truncates, never above truth"
+  guarantee holds for values with up to 6 integer digits.
+- TESTS: --test +5 checks (sqrt2/pi-literal/exp1 at prec 24, tiny value
+  underflow to zeros, eval-key 24-decimal want WITHOUT padding — a
+  27-char answer overflows the %24s minimum so no spaces). README.md
+  synced (24 decimals, 40-digit engine, message strings).
+- pty (prec24.exp): ;F W 63 + ;F P 24 -> A1 shows 1.414213562373095048801688
+  (2**0.5); width 10 -> sci fallback 1.4142E+0; ;F P 25 -> "Prec. must be
+  0 - 24"; ?-calculator 24 decimals. cs1.txt idle EXACT.
+- HARNESS GOTCHA: the idle-diff checker has two variants — one keeps the
+  render's trailing "|" (norm_render must strip endswith('|')) — a sloppy
+  rewrite of the checker produced 24 bogus "diffs" on a perfect screen.
+
+## BATCH (precision raise to 40 digits, differential-verified):
+- USER REQUEST: more precision for engineering; the standard test
+  "+asin(acos(atan(tan(cos(sin9)))))" scored only ~8 decimals (got
+  9.0000000036813). NOW: 9.0000000000000000000000028611 (23 correct
+  decimals; that is the information floor — cos(sin9) is honest to 30
+  digits and the 1−x amplification in acos/asin burns ~6).
+- ENGINE CHANGES (num.h/num.c):
+  * CSN_DIGS 22 -> 40 (30 calculation + 10 guard); CSN_PARSE_MAX 48 -> 64
+    (the 48-decimal pi literal has 49 sig digits — at cap 48 csn_parse
+    returned overflow and PI silently became 0, breaking ALL trig!).
+  * round15 -> round30 (round at the 30th significant digit, half-up);
+    series thresholds 1e-19/1e-20 -> 1e-40 (RCG_TH + the three th
+    literals); sqrt snap 15 -> 30 (ulp.exp10 = y.exp10-29).
+  * NEW: sqrt_core takes a snap flag; INTERNAL callers (atan halving,
+    asin sqrt(1-x^2), acos sqrt((1-x)/2), the SR10 constant) now use
+    UNSNAPPED Newton (honest ~1e-38). The 30-digit snap granularity
+    otherwise amplified: ln near 1 lost ~9 digits via the k=-1
+    cancellation (m = x*10/SR10), and acos/asin chains ate their budget.
+    Public csn_sqrt keeps the snap (display-truncation safety).
+  * PI literal extended to 48 decimals.
+  * PRE-EXISTING BUG FIXED: csn_cos negated for NEGATIVE input — cos is
+    even! cos(-60) returned -0.5. Found by a 38-decimal differential
+    test against python decimal (probe6/ref.py in /tmp scratch).
+- FILE FORMAT: CSD3 pinned to CSN_FILE_DIGS = 22 digit bytes (wr_num/rd_num
+  in fileio.c) — wider internal mantissa truncates on save; old files load
+  byte-compatibly (verified by --test save/load round trip).
+- VERIFICATION: 25-input x 9-function differential vs python decimal at 38
+  decimals — ZERO diffs above 2e-29 relative (all functions sit at the
+  round30/snap granularity). --test: +6 new checks (chain fixed-24,
+  sqrt2/exp1 fixed strings, cos(-60)/cos(-0.9999) sign+precision) — all
+  pass; two old expectations re-derived (ACOS(0.9999) ...6570 was the
+  round15 carry artifact, true truncation ...6569; chain canon now clean).
+  pty: ?-calculator shows "= 9.000000000000", entry commits 9.00 with the
+  formula in contents; cs1.txt idle diff EXACT.
+- BEHAVIOR NOTES: cell comparisons now see digits 16-30 (values equal at
+  15 digits but different beyond now compare unequal — more correct,
+  flagged). Display unchanged (12 decimals, truncating).
+- SCRATCH harness (reusable): probe6.c (38-decimal dump of 9 fns x 25
+  inputs) + ref.py (python decimal reference incl. wrap_sin/cos reductions,
+  atanh-series ln10) + a diff driver; /tmp/eng.txt + /tmp/py.txt.
+
+## BATCH (window scrolling, reverse-engineered from REAL CalcStar, pty-verified):
+- USER ran a full experiment series on a genuine CP/M CalcStar (captures in the
+  transcript). Resulting rules, all implemented + verified frame-by-frame:
+  * VERTICAL, both directions: winRow = max(lockRows, curRow - S/2),
+    S = cs_win_rows() - lockRows (10 normally -> cursor 6th row; S=7 under a
+    3-row lock -> cursor 4th scrollable row). Emergent slide +5 down, -6 up,
+    -4 under locks. Clamps at lock/sheet top (up-crossing near row 1).
+  * HORIZONTAL right-off: winCol = max(lockCols, curCol-3), then advance one
+    column at a time until the cursor column FULLY fits (stop at first fit;
+    uniform sheets make this look like a fixed step-3: A-F -> D-I, cursor G).
+  * HORIZONTAL left-off: MINIMAL, winCol = curCol (cursor flush left; this is
+    the one asymmetry; also drops an oversized trailing column from view).
+  * DRAWING: a column is drawn ONLY when it fits entirely (draw_rows now
+    breaks at x+colw > scrw; NO 9-char slivers — verified vs real captures).
+    Column header keeps painting the left bar of a non-fitting column.
+  * GOTO reuses the same rules and only scrolls when the target is OFF-window
+    (in-window target = no scroll at all; real-capture verified).
+  * Width change (;F W) now calls cs_stay_visible() — widened current column
+    re-anchors per the same rules.
+- Implementation: scroll_h/scroll_v rewritten in main.c (comments document the
+  rules); cs_stay_visible() now runs BOTH axes; goto (command.c) delegates to
+  cs_stay_visible only (old hand-rolled anchor removed). Wide-column cases:
+  E=45 cursor E -> view C,D,E; E=60 -> D,E; F beside E=60 -> E,F (fallback
+  walks past the anchor until the CURSOR fits).
+- --test: new scroll battery (18 checks incl. locks, clamp, extended 15-row
+  S/2=7, wide-column cases) + scrck() helper. All pass.
+- pty frames (per-stage log_file switching, /tmp/scroll{1,2,3}.exp, renders in
+  /tmp/frames.txt): uniform down/up walk, clamp, D..I/G, G..L, goto B1 flush,
+  goto A20 15..24, E=45/60, locked 8..14/12..18/4..10 — ALL match the user's
+  real-CalcStar captures exactly. cs1.txt idle (B3=33.00 state) EXACT MATCH.
+- HARNESS: log_file can be switched mid-script (close with bare `log_file`,
+  reopen -noappend) — one raw per state; render.py shows only the FINAL screen
+  of a raw, so per-stage files are the way to verify frame sequences. Markers
+  via puts do NOT land in the raw log. `expect timeout` after the spawn closed
+  raises a Tcl error (script dies) — close the log and exit instead.
+- EXPERIMENT LIST for future real-machine checks (untested there): goto LEFT
+  with lock cols active; sheet-edge clamps (row 255 / col DW); horizontal-left
+  when the cursor's own column is the oversized one.
+
+## Project
+Faithful console clone of MicroPro/Sorcim CalcStar (1981) spreadsheet.
+- Language/build: pure C89 (-std=c89 -pedantic -Wall), ncurses (-lcurses -lm), plain Makefile in project root. Build target: ./calcstar. `./calcstar --test` = headless regression suite.
+- Authoritative screen reference: /Users/egon/tmp/cs1.txt (80x24 genuine capture; B3 = 33 shown as "33.00").
+- No git repo. Files under src/: main.c screen.c command.c cells.c eval.c parser.c fileio.c print.c help.c cs.h + Makefile + README.md.
+
+NEWEST BATCH (agent onboarding): created AGENTS.md at the project root -
+official guidance for future AI agents: identity + hard invariants (BCD only,
+cs1.txt fidelity, manual-only recalc, backs lash comments, CSD3, message-string
+preservation list), coding style (C89, canon-string test convention, the
+finish() baseExp hand-alignment contract), build/test batch workflow, the
+expect/pty harness gotchas, the deliberately-assumed choices (degrees, 12-dec
+calculator display, Prec 0-12), and a csrc source map. It also states the
+batch rule: append summaries to .opencode/opencode.txt (THIS file). AGENTS.md
+was typo-fixed after creation (cke helper, correct pager strings).
+
+NEWEST BATCH (PI() function): +PI() returns pi at the maximum 22-digit
+internal precision - csn_pi() wraps the static PI constant; the literal was
+extended to 40 digits "3.1415926535897932384626433832795028841971" so
+finish() keeps all 22 mantissa digits. Parser: FN_PI, SLOPE()-style no-arg
+handling (missing ')' -> Error 6, same as all functions; leading +/- text
+rule applies). ENGIN FIXES ALONG THE WAY: CSN_PARSE_MAX 40 -> 48 (the 41-
+digit pi literal overflowed and left r CORRUPTED - ndig garbage crashed
+csn_canon via d3[]); csn_parse now mkzero(r) FIRST so ANY error return
+(syntax/overflow) always yields defined zero in the caller. Tests: --test
+plus PI battery (PI(), PI()/2, PI()**2, PI()/180, PI no-parens; canon
+traps: display 6.2831853071795 for 2*pi - truncation, not the rounded 796).
+Verified: make warning-free, --test all pass (69+ ok lines), all batteries,
+cs1.txt idle EXACT, interactive +PI() at B7 shows 3.14 in the cell with
+"contents: +PI()".
+
+## STATUS: all requested work DONE + VERIFIED (this file's last update covers)
+NEWEST BATCH (backslash comments, manual II.18, verified):
+- '\' at the end of a numeric entry starts a NON-evaluative comment:
+  "+SUM(A1>A5) \This is a comment". Implemented in cs_eval_formula (cuts the
+  prefix at an unquoted backslash; "..." strings keep their backslashes).
+  cont stays as typed (contents line shows expr+comment; window shows value;
+  print shows value). classics: "+1/0 \why" -> Error 0; "+5 x" (junk without
+  \) still err 7.
+- REF SCANNERS made comment-aware: cs_scan_refs returns early at an unquoted
+  '\'; cs_adjust_refs/cs_shift_refs copy the rest verbatim; dep_check
+  (command.c, delete-row/col dependency check) also stops at unquoted '\'.
+- LATENT BUG FOUND AND FIXED by the first copy test: all FOUR scanners built
+  their coordinate word from LETTERS ONLY (st + i < nd/de where nd pointed
+  before the digits) -> cs_parse_coord("A") always failed -> relative copy
+  NEVER rewrote refs and dep_check never fired. Fixed to st + i < p (after
+  digits) in cs_scan_refs / cs_adjust_refs / cs_shift_refs / dep_check.
+- Verified: pty comm5: C1=+0.5 \see A1 note shows 0.50 with NO dependency
+  from the comment; B2=+A1 \the dep formula evaluates 10.00 and `;D R` at A1
+  yields "ERROR: would delete ref(s) at B2" (refs found despite comment).
+  Copy adjust: "+A1+B2 \note B3 text" +dr -> "+B1+C2 \note B3 text". String
+  "a\b" evals fine (no comment cut). --test all pass; BCD battery ok;
+  80x24 cs1 diff EXACT.
+- HARNESS traps to remember: expect `\\\\` in scripts yields TWO literal
+  backslashes; a bare `" "` before moving the cursor starts a TEXT entry
+  that swallows subsequent keys (do not send space to clear a non-error);
+  text cells are skipped by dep_check by design.
+
+## BATCH 8 (previous): contents: field shows formulas, not their result:
+- USER REPORT: entering +SUM (A1>A5) shows the RESULT in the bottom
+  "contents:" field; it must show the FORMULA (worksheet cell keeps the
+  result - that part was already correct).
+- FIX: screen.c draw_typecont() now has cont_is_number(s) - a typed contents
+  that is a pure optional-sign digits/dot literal keeps the formatted value
+  display ("33.00"); ANY other numeric cell (formulas like +SUM (A1>A5),
+  input formulas !...!, error cells) shows c->cont verbatim in the
+  contents field. Verified in pty: A6=+SUM (A1>A5) -> sheet 150.00 +
+  "contents: +SUM (A1>A5)"; 33 -> "contents: 33.00"; error +A1 ->
+  "contents: +A1". cs1.txt idle diff EXACT; --test and the BCD battery pass.
+
+## BATCH 7 (previous): BCD engine replaces floating point; files list now also has num.c/num.h:
+- num.c/num.h: value = 0.d1..dn * 10^exp, CSN_DIGS=18 (14 calc + 4 guard),
+  CSN_EMAX=999. finish() canonicalizes (leading-zero skip, trailing-zero
+  strip, mantissa cut, range check; E>999 -> overflow, E<-999 -> zero).
+- mag_add: digits over window lo..hi+1 with carry (NO lo extension below the
+  window - operand digits always fit [hi-17..hi]; extending overflowed the
+  stack -> SIGABRT). mag_sub models below-window borrows with borrow0 flag.
+- mul: LSB-first digit arrays res[i+j] + carry pass; E_out = Ea+Eb-na-nb.
+  div: streaming long division (rem < 10^(nb+1)); quotient digit j at place
+  (na-j) of ma_int/mb_int; value factor 10^(Ea-Eb-ndig_a+ndig_b); the
+  rem>=den compare must return TRUE on equality (caused q=1.9999 bug).
+- sqrt: Newton + snap to the largest 15-digit y with y*y <= x.
+  exp: reduce by whole ln10 (subtract while x > ln10/2), Taylor series;
+  term-stop must compare |term| (signed compare broke EXP(-20) at 1e-8).
+  ln: m = x*10^(1-E) in [1,10); one sqrt(10) half-step adds only LN10H
+  (k+=1 bug doubled ln(9.99)). log10 DIRECT = (E-1) + log10(m) -> powers
+  of ten exact (LOG(0.001) = -3).
+- csn_parse returns CSN_OK(0)/CSN_ER_SYNTAX(4)/CSN_ER_OVERFLOW(1) (syntax
+  used to collide with OK=0 -> parser err 8 everywhere).
+- csn_fmt_sci: displayed exponent = exp10-1 (manual's 7.35E-6 example).
+  cs_fmt_num(const Csn*, ...) fixed->sci->"*" overflow fallback.
+- Cell.val Csn; parser Val.num Csn; cs_eval_formula(s, Csn*, char**); 
+  g_reg_* Csn + cs_reg_reset(); cs_set_num takes const Csn*; print/screen
+  format call sites pass &c->val.
+- Save format CSD2: BCD record = sign byte, exp10 LE i16, ndig byte, 18
+  digit bytes; CSD1 refused with "READ ERROR" (verified interactively).
+- main.c --test: exact decimal strings via canon form; save/load + old-file
+  refusal checks; cs_headless guards cs_msg under --test (no curses).
+- Differential battery vs python-decimal at 14 digits: SQRT/EXP(-20)/LN/LOG
+  incl. LN(9.99), EXP(0.001), LOG(0.123) all match; --test + cs1.txt idle
+  EXACT; build warning-free with NO math.h/double/float anywhere in code.
+- HARNESS: canon string convention is digits-as-0.d1d2.. * 10^E (E printed
+  as given); note the sci display form uses exp10-1. Bugs historically came
+  from mixing those two conventions when writing test wants.
+
+## BATCH 6 (previous): self-reference "hang":
+- USER REPORT: entering +B2 while on B2 "hangs". Root cause found: the commit
+  shows `Error 0-> +B2  hit space` and the OLD errpend handler in main.c was
+  MODAL — only Space was accepted, every other key swallowed forever. That is
+  exactly "app hangs" from the user's seat. The eval itself is fine: cellnum()
+  (parser.c) reads the referenced cell's current value, no recursion, no
+  convergence loop; empty B2 -> ?n?/Error 0; B2 with old value -> commits that.
+- FIX: in the main loop, ANY key now clears the error (cs_prompt_hide + redraw);
+  Space just returns to the idle edit line, any other key falls through and is
+  processed normally right after. No more trap.
+- Verified /tmp/self3b.exp: after `+B2` error, RIGHT ARROW cleared it AND moved
+  (cursor: C2 matched fresh frame); typing `5` immediately started `edit: 5`;
+  second error line also non-trapping. 80x24 cs1 diff EXACT, --test passed.
+- Emergency facts: SPACE in idle state starts a TEXT entry in the current cell
+  (faithful to CalcStar) — beware in scripts, stray keys then append into it.
+  Also: expect "Error 0" may match a STALE earlier error in the raw stream while
+  log_user tricks are in play — design fresh-frame matches (`cursor:` changes).
+- HARNESS gotcha re-confirmed: expect log truncated mid-doupdate -> broken last
+  frame; always drain with TWO `expect timeout` after the final keystroke.
+NEWEST BATCH (terminal resize at runtime, pty-verified):
+- ncurses delivers KEY_RESIZE on the pty SIGWINCH; every getch() site now
+  handles it via a shared helper `cs_was_resize(int ch)` (screen.c, proto in
+  cs.h): repaints everything at the new size (cs_draw()), and inside prompt
+  dialogs it re-feeds the bottom prompt line. Call sites patched:
+  main key loop, cs_prompt_char (refactored to a redraw loop), cs_prompt_str,
+  cs_prompt_hidden (fileio.c), Auto entry loop (command.c),
+  help pagers (redraw the help page itself), print wait_space pager.
+- Verified via expect resizing the pty mid-run (exec stty cols N rows M <
+  $spawn_out(slave,name)): 80x24 -> 100x35 repaint (21 rows / A..H), down
+  100x35 -> 80x24 works, mid-entry resize keeps typed text and commits,
+  Goto> prompt resize redraw then C9 input ok. 80x24 cs1.txt diff unchanged
+  EXACT; make warning-free; --test passed.
+- HARNESS NOTE: an expect log truncated mid-doupdate renders as a broken last
+  frame (`edit:` missing) — always drain with TWO `expect timeout` after the
+  final keystroke before `log_file`. Also /tmp/render.py [WxH] handles big replay.
+
+PREVIOUS BATCH #2 (2 items, all pty-verified):
+1. CLI file loading: `./calcstar NAME` (or `NAME.CSD`; suffix stripped case-insensitively).
+   main.c main() fills cs_cmdfile[40] (cells.c global, cs.h); run_session() calls
+   cs_load(cs_cmdfile,0,0,0) right after the first redraw(); on success redraw() again,
+   on failure the "write error NAME.CSD not found" msg stays visible on the status row.
+   Read-write cycle verified: create 42/hello -> ;S save T1 -> quit -> relaunch with T1:
+   A1=42.00, "hello" at C2, [T1] in filename box. NOTE the Save dialog flow needs 3 keys:
+   "NAME\r" -> Password prompt "\r" (none) -> "P)artial or A)all" -> A.
+2. Bigger terminals use full space for the worksheet:
+   - cs_scrw() = COLS (was min(COLS,80); the old clamp removed as requested).
+   - cs_win_rows(): LINES>24 -> LINES-14 rows normal, LINES-9 extended; otherwise 10/15.
+     Chrome is fixed: normal 7 top rows (menu+Col>+Row+) + 7 bottom (border,cursor,blank,
+     type,cont,edit,prompt); extended 2 top + 7 bottom.
+   - Verified 100x35: 21 rows + cols A..H; 132x40: 26 rows + A..K; extended grew too.
+   - 80x24 still byte-exact vs cs1.txt.
+   - BUGS FIXED along the way: (a) Goto never scrolled winRow DOWN -> cursor could be off
+     window; (b) `;*` toggle didn't re-anchor when switching row counts. Both now call
+     NEW exported cs_stay_visible() (main.c, wraps scroll_v; prototype in cs.h).
+   - draw_rows guards row >= CS_MAXROW (reachable on tall terminals).
+
+PREVIOUS BATCH (5 items, verified):
+1. Cursor stays in entry cell after commit (CR moves right only when edit buffer empty).
+2. `@` inserts the live cell-cursor reference (arrows excluded via is_arrow_key());
+   committed "+E3" shows ?n? while E3 empty (faithful manual semantics), then 7.00 after
+   E3=7 + `;R A`.
+3. Status/message row cleared by any key; sticky `Error 0` redraws after repaint; Space clears.
+4. Last-row prompts/messages start at x0 (row 24 / 0-based 23).
+5. Locked rows show `*` in row label (lockRows = curRow + 1; cs_lock_cmd in command.c);
+   column locking untouched (lockCols = curCol, user-approved); Lock B toggles off.
+
+## Key implementation facts (useful when editing)
+- screen.c: cs_compute_layout() geometry; `edit: ` at x16/EDITTEXT_X=22 on 0-based row 22,
+  prompt row = line_prompt (last). place_cursor() rests at bottom; cs_msg() draws x0 on the
+  last row, transient (next clear()-repaint wipes). Row labels %3d + '|'/'*' (locked).
+- main.c: key loop; atpend/errpend; @ resolves on any non-movement key; cs_stay_visible().
+- Menu5[] rows are verbatim cs1.txt at small size (cputn pads to full width).
+- Horizontal scrolled columns: cell_x() with fc=winCol; draw loops rely on overwrite order
+  (later full column draws at same x overwrite ghosts) — verified visually, leave as is.
+- Evaluator errors: `?n?` shows for empty-cell refs at entry time; `;R A` fixes after
+  values exist. Preserved message strings: `?n?`, `Room for %d entries`,
+  `ERROR: would delete ref(s) at %s`, `bad coord`, `Width must be 3 - 63`,
+  `Prec. must be 0 - 10`, `MEMORY IS TOO LOW`, `Lock: R)ow C)ol B)oth`, `Goto>`,
+  `Command > `, `Recalculate - A)ll or E)ntry`, `verify Y/N`, `SAVED`,
+  `Error 0-> %s  hit space`, `-** Hit space to continue`, `-** End of report`.
+
+## Verification harness (expect + render) — quirks already debugged
+- /tmp/render.py [WxH] <rawfile> — NOW SUPPORTS a size arg (e.g. `python3 /tmp/render.py
+  100x35 file`) for wider/taller replays; default remains 80x24.
+- expect scripts: set stty_init "cols 80 rows 24" (or bigger); log_file -noappend; spawn
+  from project dir; one send per expect-match; `expect timeout` to drain (sleep blocks Tcl);
+  strip with `grep -av "^expect:" raw > clean`. Keep final `expect timeout` before log_file.
+- Save flow must answer THREE dialogs: name, password (CR), P/A.
+- Verify every change with: make clean/build, --test, relevant expect script, and the
+  cs1.txt idle exact-match diff (tab-expand + trailing-strip; compare vs render output).
+
+## Nothing pending — next directions
+- Potential next: the user drives fidelity from captures (cs1.txt-style); keep verifying
+  each item with pty frames + the 80x24 idle diff before reporting done. Remember to
+  append notes here after each batch.
+
+## File map (quick)
+- src/screen.c  layout/prompt row/place_cursor/cs_msg/row-label `*`/cs_scrw/cs_win_rows
+- src/main.c    key loop, @ resolution, commit-stays-cursor, errpend, cs_stay_visible,
+               CLI file name parsing (argv -> cs_cmdfile), run_session startup load
+- src/command.c `Command > `, lock cmd, extended toggles + cs_stay_visible re-anchor, goto
+- src/cs.h      shared globals/prototypes (cs_cmdfile, cs_stay_visible, cs_scrw decl)
+- src/cells.c   cell store, cs_parse_coord, cs_cmdfile global
+- src/eval.c    cs_commit_entry / cs_recalc_all (manual recalc)
+- src/fileio.c  CSD1 save/load (`cs_load` used for CLI load), dialogs (name->password->P/A),
+               cs_prompt_hidden resize handling
+- src/print.c   Print/pager; src/help.c two help pages
+- README.md     user-facing keys/commands/layout docs (kept in sync)
+- /tmp/rsz.exp  resize-up mid-run; /tmp/rsz2.exp (mid-entry + prompt resize sequence);
+  /tmp/load.exp (save+relaunch CLI load), /tmp/big{,2,3}.exp (row/col scroll + toggles),
+  /tmp/wide.exp (132x40), /tmp/step.exp (idle cs1 capture) — all working.
+
+## uidraw phase 1 (2026-11-16)
+- clear() removed from cs_draw(); every paint function blanks the lines
+  it owns first (blank_line helper), ncurses diffs make unchanged blanks
+  free. Measured: bench 2842B/4 clear-frames -> 1259B/1 (startup's own).
+- Unowned-row trap: line_cursor+1 spacer painted by NOBODY - blank it in
+  draw_cursorline (help text ghosted there). draw_menu blanks in BOTH
+  extended modes (extended wipe); draw_rows blanks the whole data window
+  (scroll ghosts in gaps). Mark tracking REMOVED again from draw_rows -
+  the blank repaint erases the marks; the fine-grained phase (5) brings
+  it back where it belongs.
+- Frame-identity gate: /tmp/fcrun.py + /tmp/frameseg3.py (15 segments,
+  cumulative prefixes, both binaries in parallel, final-frame diff vs a
+  master worktree build at /tmp/cs_master) - all 15 IDENTICAL.
+- Harness fixes: render2.py ED/EL params (0=cursor->end, 1=start->cursor,
+  2=full); expect sends need Tcl double-quote escaping for control bytes
+  (send {\x18} sends LITERAL text); ^B = \x02.
+- Gates green: --test all pass, idle MATCH, gcc-14 zero warnings,
+  stress walk ok. Next: phase 2 component split.
+
+## uidraw phases 3+4 (2026-11-16)
+- Dirty-flag engine + mutator conversions. cs_touch/cs_touch_all/cs_paint
+  (flags CS_D_MENU/HEADER/GRID/STATUS/CURSOR in cs.h); cs_draw = touch
+  all + paint; the main loop's drain flush + a post-switch flush paint
+  what was marked (a paste paints once, on drain).
+- CONTRACT: cs_paint with clean flags does NOT wipe the message row -
+  direct cs_msg messages (Bad coord, ?-answer, sticky error) survive
+  until the next interaction, matching the old no-redraw paths. A path
+  that paints a message must NOT mark STATUS on that path; ordering-
+  sensitive sites use touch_flush (main.c) / crepaint (command.c):
+  mark + paint-or-defer BEFORE the message paints.
+- Converted: cursor steps (cs_touch_move, scroll-aware), all entry paths
+  (CURSOR|STATUS), commit (?touch_flush GRID|STATUS|MENU before the
+  sticky error), ?, @, DEL, ^ toggle, ^B = GRID|STATUS (showForm changes
+  the cell render - the draft table's MENU was wrong), recalc driver
+  (GRID per changed pass), goto/lock/edge/order/format + the 15
+  cs_prompt_*-repaint pairs (crepaint STATUS). The rest of command.c
+  still redraw() = touch all (phase 4b can narrow).
+- CS_D_CURSOR paints via paint_grid for now; phase 5 makes it
+  fine-grained (paint_cell_at + mark-gap spaces).
+- GATES: --test, idle MATCH, gcc-14 zero warnings, extra-path pty
+  comparison (?, ^, backspace, DEL, @, ^Z, ;O) IDENTICAL vs master.
+- GOTCHA x2: never `make` while a frame-identity run is in flight - the
+  harness spawns the tree's binary per checkpoint; a rebuild mid-run
+  invalidates the later checkpoints (killed + restarted the run twice).
+- Harness runtime: ~35 min for all 15 checkpoints (the delete-row and
+  help segments are slow); run in background.
+
+## uidraw phases 5-7 (2026-11-16)
+- Phase 5 (b34103a): paint_cursor = 4 char writes (erase the 2 old mark
+  gaps, paint the 2 new marks); draw_rows syncs markCol/markRow at the
+  end of every full grid paint; scrolls never reach the fine path.
+  paint_cell_at DROPPED - no cursor path changes cell content (pending
+  text lives only in the edit/type lines; content changes mark GRID).
+- Phase 6: no code change - the hot paths never mark CS_D_MENU (only
+  touch_all, the commit, DEL do); the menu is static by construction.
+- Phase 7 table (macOS pty): bench 2842B/4-erases -> 1259B/1; 25 moves
+  2818->1302; 10 commits 2906->1157; 74.7 B/move (bytes EQUAL at the
+  p34 and p5 stages - ncurses diffs both); CPU/move 11.8->9.3us on 77
+  numeric cells. The byte win is the phase-1 clear removal; phase 5's
+  win is CPU/structural (O(1) per move).
+- Benchmark tooling: /tmp/cpudrv2.py (python pty driver, wait4 rusage,
+  seeds 7x11 numeric cells - nav: commit keeps the cursor, arrows move
+  then ^X down at the row end), /tmp/cpudrv.py (brainf sheet),
+  /tmp/mvbench.exp + /tmp/cbench.exp (byte counts vs /tmp/cs_master).
+- GOTCHA: ";Q" then "N" CANCELS the quit (the app stays alive; expect
+  waits 30s at eof - the harness checkpoints were slow but valid). Quit
+  for real with ";Q" "Y".
+- Next: phase 4b (narrow copy/delete/insert/save/print/quit/sort/what
+  repaints; keep touch-all for insert/delete/load/merge/auto), then
+  merge uidraw to master.
+
+## uidraw phase 4b + the pty-deadlock discovery (2026-11-16)
+- 4b: the remaining command repaints narrowed (copy/delete/insert/entry-
+  delete/sort/recalc-tail -> GRID|STATUS|MENU; quit/storage/what/sort ->
+  STATUS; the auto course's inner loop -> crepaint; command.c's unused
+  static redraw removed). crepaint now paints UNCONDITIONALLY: a
+  deferred dialog paint has no guaranteed drain - a pasted burst that
+  ends by quitting would flush a stale screen at endwin (the t4b
+  regression: the committed 12.00 never painted).
+- THE PTY DEADLOCK: python pty drivers that never read the master
+  during sleeps freeze the app (the paint output fills the pty buffer,
+  the app blocks in write(), stops reading input, everything flushes
+  at EOF in one burst). The earlier CPU numbers (~11.8us/move) were
+  artifacts of that. Honest numbers (reading driver /tmp/cpudrv3.py):
+  400 unbatched moves on a seeded 7x11 numeric sheet = 0.242s user
+  (phases 3+4) -> 0.147s (phase 5, -40%).
+- render2.py was mangled by my repeated hand-edits and silently lost
+  paints; replaced by a clean /tmp/render3.py with full CSI support
+  (H/f/d/G/`/A/B/C/D/M/L/P/@/X/J/K + OSC/charset skips). render2's
+  output was WRONG for the t4b frames (a missing DCH handler made a
+  CORRECT app paint look like a ghost, again). ALWAYS diff the renderer
+  against a synthetic sequence when a frame looks impossible.
+- Gates green: --test, idle MATCH, gcc-14 zero warnings, t4b (sort/
+  save/print/auto/quit-cancel) IDENTICAL vs master with render3.
+  Harness for 4b in flight.
+
+## THE UIDRAW MERGE (2026-11-16)
+- The "uidraw" branch merged to master (fast-forward c5c8dbb ->
+  837317b) and deleted locally + remotely. Phases: 1 = clear() removed
+  + line-blanking discipline (2842B/4-erases -> 1259B/1, the flicker
+  gone); 2 = the four paint components; 3+4 = the dirty-flag engine
+  (cs_touch/cs_paint, CS_D_* flags in cs.h) + the mutator conversions
+  (the no-dirty-flags contract: cs_paint with clean flags never wipes
+  the message row); 5 = the fine-grained cursor (4 char writes per
+  move, mark-gap tracking in draw_rows); 6 = the static menu by
+  construction (the hot paths never mark CS_D_MENU); 7 = the
+  measurement table in AGENTS.md; 4b = the command repaints narrowed
+  + crepaint unconditional (no guaranteed drain for deferred dialog
+  paints under a pasted burst).
+- Post-merge gates on master: make clean+make zero warnings, --test
+  all pass, the idle gate MATCH. The renderer lives at /tmp/render3.py
+  (full CSI); the harness scripts at /tmp/fcrun.py + /tmp/frameseg3.py
+  (16 checkpoints, ~35 min, background); the reading pty driver at
+  /tmp/cpudrv3.py. The master-worktree comparison builds live at
+  /tmp/cs_master and /tmp/cs_p34 (worktrees, removed at the merge).
+
+## THE DEBUG-TOOL BATTERY IN tests/ (2026-11-16, user request)
+- Moved from /tmp into the tree: tests/pty_render.py (the authoritative
+  full-CSI renderer - render2/render3 RETIRED), tests/frame_harness.py
+  (fcrun+frameseg3 consolidated; refdir via argv, default /tmp/cs_ref;
+  --upto N for a quick subset), tests/pty_driver.py (the READING pty
+  driver - pump() while waiting, the deadlock guard), tests/bench.exp,
+  tests/idle_capture.exp (log path: tests/.scratch/idleA.raw; run from
+  the PROJECT ROOT), tests/idle_gate.py + tests/cs1_reference.txt (the
+  authentic capture now committed), tests/pty_render_selftest.py (the
+  synthetic-CSI gate: ED/EL/DCH/ICH/ECH/tab/bs + the marks-over-field
+  case - it caught the CSI regex missing the @ ICH terminator).
+- /tmp/cmpidle.py retired (idle_gate.py replaces it). Scratch captures
+  go to tests/.scratch/ (gitignored). All verified from the tree: the
+  selftest 0 FAILS, the idle gate MATCH, the harness ck0-1 IDENTICAL vs
+  /tmp/cs_ref (the pre-uidraw reference worktree at c5c8dbb), the bench
+  1259B/1 clear-frame, pty_driver 50 moves clean-exit.
+
+## THE CSD5 FORMAT VERSION + THE BRAINF REGENERATION (2026-11-17)
+- THE USER'S REPORT: examples/brainf.csd wouldn't load (READ ERROR).
+- ROOT CAUSE: the full-precision storage change (5cfedcc, 11-16 13:38)
+  writes EXACTLY ndig digit bytes; the example was saved at 07:20 by
+  the pre-change CSD4 writer that PADDED every value to 22 digit
+  bytes - every short record left bytes the new loader read as the
+  next record's header -> desync -> READ ERROR. THE AGENTS CLAIM "OLD
+  22-DIGIT FILES LOAD UNCHANGED" WAS WRONG (only ndig=22 records were
+  compatible); fixed in AGENTS.md.
+- THE FIX (the user picked versioning): the format VERSION RIDES IN
+  THE MAGIC - saves write "CSD5", the loader accepts CSD5 only
+  (CSD1-4 refuse with READ ERROR); a future layout change bumps the
+  digit so stale files refuse cleanly instead of desyncing. All the
+  CSD4 sites updated (the writer, the loader, cs_file_password, the
+  header comment, the --test crafted-file pin).
+- THE EXAMPLE: regenerated with the new RE-RUNNABLE `--genbf` flag
+  (main.c: bf_build + cs_save All-mode -> examples/brainf.csd, CSD5,
+  4524 bytes) - replaces the throwaway /tmp genprobe pattern. PTY
+  VERIFIED END TO END: load (no READ ERROR, the status box "brainf"),
+  ;R A runs to completion (pc past the program = halted), S7 shows
+  "Hello World!", clean quit.
+- The probe greps gotcha (again): ncurses emits "Calculating" once and
+  then only the changing pass digits - count(b'Calculating') is NOT a
+  pass counter; goto S7 and read the cell. And ";Q" "N" CANCELS the
+  quit (wait4 hung the probe); quit with Y.
+- Stray untracked scratch fixtures removed (t_p.csd, t_p2.csd,
+  t_pwtest.csd, test.CSD). Gates: --test all pass, the idle gate
+  MATCH, zero warnings.
+
+## THE ROW-DELETE PREFILL REGRESSION (user report 2026-11-17)
+- ;D R's From-To prefill regressed from the plain row number ("5",
+  completed as "5>7") to a full cell location ("A5") - the GCC-14
+  audit (5cfedcc) swept the prefill's sprintf("%d", curRow+1) into
+  its cs_coord_str replacement along with the genuinely
+  coordinate-shaped sites (NOT the ui redesign; the user
+  misattributed). The column prefill (cs_col_name -> the letter) was
+  never touched, which is why columns still worked.
+- FIXED: the row prefill is the plain number again (dflt widened
+  8 -> 16 for the gcc-14 -Wformat-overflow gate; the original [8]
+  tripped it). The parse accepted the plain form all along.
+- PTY-verified the user's exact flow: the prefill shows the current
+  row, ">7" completes to "5>7"-style ranges, forward AND reversed
+  ranges delete correctly (10>9 -> rows 9-10 with A8 kept; 9>7 ->
+  7-9), the verify Y/N flow intact. NOTE for pty tests: the prefill
+  is the CURRENT row - a commit KEEPS the cursor, so the last seeded
+  cell is the prefill; membership greps are position-blind when rows
+  shift (goto a cell and read the type line instead).
+
+## THE CSV IMPORT/EXPORT (user spec 2026-11-17)
+- The dispatch: a .csv extension (any case) in ;S/;L/;M takes the CSV
+  path; the name is used AS TYPED (cs_savename would append .csd).
+  The save dialog: the file-exists warning, NO password prompts, then
+  the same P)artial/A)all + corner prompts; SAVED paints.
+- EXPORT: plain 7-bit; numerics as 17 significant digits
+  (cs_csv_num in cells.c: TRUNCATED per the engine identity, trailing
+  zeros trimmed, plain decimal in [1e-4,1e17) and scientific outside -
+  the %.17g rule; the sheet's 40-digit precision untouched); text as
+  typed with the RFC quote-doubling and quoted commas; error cells as
+  ?n?; the derived string type exports its strres; embedded CR/LF
+  flattened to a space on BOTH sides (flagged); empty cells as empty
+  fields with the USED-RANGE extents (the trailing empty fields/rows
+  trimmed; leading/embedded empties stay - positions); CRLF
+  separators, no trailing CRLF.
+- IMPORT: a UTF-8 BOM skipped (csv_open_bom: rewind when not the
+  BOM), bytes >127 dropped, a field is numeric only when the WHOLE
+  field parses as a pure numeric literal (csn_parse; "123 pages"
+  stays text; the RFC's quotes are delimiters, NOT type markers -
+  the user's rule), text commits with NO formula evaluation, no
+  recalculation; the load at the requested corner; ;L replaces
+  (cs_clear_all), ;M overlays (cs_reg_reset); embedded quoted
+  newlines flatten to a space.
+- TWO-PASS like the CSD loader: pass 1 (the dimensions + the
+  nonblank count) refuses an over-tall/wide file with READ ERROR and
+  an over-budget count with MEMORY IS TOO LOW, sheet untouched; the
+  clear happens after pass 1.
+- BUGS FOUND WHILE BUILDING: (1) the placement parsed INTO the cell's
+  own val - cs_set_num's cs_free_cell zeroes it first -> every
+  numeric became 0; the parse target must be a LOCAL (the same
+  self-pointer class as the commit wrappers). (2) the All-mode export
+  emitted a 255x127 comma desert before the used-range trim.
+- PINS: cs_csv_num (13 exact-string cases + 1/3, 2/3 through the
+  engine), the export's exact bytes (the quote doubling, the commas,
+  the empties, the CRLF, no trailing CRLF), the import (the BOM, the
+  utf8 drop, the quoted numerics, "+7", "1.5E-3", "123 pages" text,
+  the doubled quotes, the newline flatten, the ragged rows, the
+  300-row refusal). pty-verified: ;S t_pty.csv A -> "12.5,hello"
+  (the used range), ;L the csv -> A1=12.50 B1=hello text.
+- Gates: --test all pass, the idle gate MATCH, gcc-14 zero warnings.
+
+## THE PROMPT-ABORT RESTORE + THE CLI CSV + THE LOAD WORDING (2026-11-17)
+- THE USER'S REPORT: aborting the save dialog with ESC left "File
+  name :" on the status row until the next key. THE CLASS: every
+  prompt primitive's ESC exit only cleared promptvis - the prompt
+  text lingered (the save/load/load-position/goto prompts; the
+  dialogs that repaint after a prompt read were fine).
+- FIXED at the primitives: prompt_str_core's ESC and
+  cs_prompt_coord's ESC now call cs_prompt_hide() (the clrtoeol +
+  edit-line restore + place_cursor + refresh) before returning -1;
+  cs_prompt_hidden's ESC too; the dialogs' empty-name RETURN aborts
+  (;S/;L "if (!name[0])") restore the same way. The goto-ESC
+  lingering was pre-existing behavior, now deliberately improved
+  (flagged).
+- THE CLI CSV (user report): "calcstar test.csv" dispatched to the
+  CSD loader and said "test.csv.csd not found". main.c's CLI load
+  now dispatches on cs_csv_ext (exported from fileio.c; the static
+  csv_ext renamed) -> cs_load_csv(name, 0, 0, 0).
+- THE LOAD WORDING (user request): "File name : (make sure file is
+  saved)" -> "File name (make sure current file is saved) :" (the
+  join adds the space before the typed value); the merge prompt
+  stays "File name :".
+- PTY checks must render the FRAME, not grep the plain byte tail:
+  the erase sequences strip to nothing but the earlier text stays in
+  the byte stream (three false negatives before the frame renders).
+- Verified: the save/load ESC + the empty-name RETURN leave the
+  status row BLANK (rendered frames); the CLI csv message uses the
+  raw name; --test all pass; the idle gate MATCH; gcc-14 zero
+  warnings.
+
+## THE MAXRES CHECK (user rule, 2026-11-17)
+- The standing LAST STEP of every batch: /usr/bin/time -l on the app,
+  compare the "maximum resident set size" against the baselines in
+  AGENTS.md (macOS arm64, 2026-11-17): --test 2,703,360 bytes; the
+  idle pty session 1,720,320; the brainf load + ;R A 1,998,848.
+- MACOS-ONLY: Linux lacks /usr/bin/time (GNU time -v when installed,
+  else skip the step - never approximate).
+- THE RECIPES: --test directly (/usr/bin/time -l ./build/calcstar
+  --test); the interactive runs via the pty driver with the exec
+  /usr/bin/time -l -o /tmp/maxres.txt ./build/calcstar (the -o keeps
+  the report out of the pty stream; the pty wrapper reads it after
+  wait4). The quit needs Y (N cancels).
+- The CSV batch's own check (the first application of the rule):
+  --test 2,703,360 - unchanged from the pre-CSV state, the CSV
+  buffers (the 256-byte field scratch, the bounded export) added
+  nothing measurable.
+
+## THE ABS FAMILY: SUMABS/SUMPOS/SUMNEG/MAXABS/MINABS (2026-11-17)
+- The user's list included SUMSQ - ALREADY EXISTS (batch B, streaming,
+  + RMS); repinned, not reimplemented.
+- Five new streaming modes in the CsAgg machinery: ZERO new accumulator
+  fields (the modes reuse sum/ext; |x| = a sign-bit clear on a local
+  copy). SUMPOS skips x<=0, SUMNEG takes |x| for x<0 (the magnitudes,
+  always non-negative), MAXABS/MINABS the extremes of |x|.
+- The family rules: empty -> 0, text/empty/derived-string cells
+  skipped, an error cell -> the value-range abort (-1 internally,
+  displaying Error 0), a direct String -> Error 6, Bools aggregate,
+  multi-area, overflow -> Error 0.
+- BONUS: the pty probe caught the ?-calculator printing the LITERAL
+  "=%24s" - cs_msg_vfmt didn't honor %<width>s; it now parses the
+  optional width (right-justified, the sites bounded, the largest
+  24). The ?-calculator's answer formats again.
+- THE PIN GOTCHAS (mine): the canon exponents (9 = +9.0E+1), the
+  exact zero pins as the bare "0", "err cell" pins must actually
+  seed an error cell (my first version had none - vacuous pass),
+  the value-range convention is cke(...,-1) (displays Error 0), and
+  MINABS's range includes the zero cell by construction.
+- GATES: --test all pass (24 new pins), the idle gate MATCH, gcc-14
+  zero warnings, AND THE NEW MAXRES CHECK: 2,703,360 - EXACTLY the
+  baseline (zero new accumulator fields, as the user demanded).
+
+## SUMPRODUCT (branch "sumprod", user spec 2026-11-17)
+- The user's full spec implemented: variadic element-wise products
+  summed; ranges or single cells; the element-count dimension check
+  (Error 2; count-based not shape-based - FLAGGED, Excel requires
+  shapes); NO broadcast of single cells (per the spec, FLAGGED -
+  Excel broadcasts); empty cells -> 0 (per the spec - unlike SUM's
+  skip), text/derived-string cells skipped (our coercion rule - the
+  spec defers text to it), an error cell -> the value-range abort,
+  a direct Number/String/Bool arg -> Error 6; no args -> Error 3,
+  >16 args -> Error 3 (the cap), junk after the args -> Error 7.
+- The implementation: a local CsRng[16] (~256 stack bytes), the
+  products chained csn_mul -> csn_add accumulating immediately (the
+  spec's no-product-array rule), the row-major index walk with the
+  per-range width, the 40-digit precision throughout. Single-arg =
+  SUM (the same loop). The deps work unchanged (the > scanner
+  lists).
+- MY PIN BUGS: the canon exponent (the value 1.2345e36 -> the canon
+  "+1.2345679012345E+37" - e = exp10, AGAIN), the sheet-state
+  collisions (the abs block's B1=3/B2=text and C1/C2=9.9E998
+  overflow seeds shared the pin ranges - use clean cells for the
+  product pins), a reversed-range pin with mismatched counts (5 vs
+  3 -> the dims Error 2 was CORRECT behavior), and the engine's
+  263 = 3+0+30+80+150 vs my 1403 arithmetic slip.
+- docs/functions.txt created (the user request): ALL functions
+  grouped by topic, verified complete against the fnid table (96
+  entries incl. the aliases); THE RULE: update it with every new
+  function.
+- Gates: --test all pass (20 SP pins), the idle gate MATCH, gcc-14
+  zero warnings, the maxres 2,719,744 = the baseline +16KB (the
+  allocator granularity; noted in AGENTS.md), the live pty check:
+  SUMPRODUCT(A1>A3,B1>B3) = 200 (the spec's Example 1).
+- The branch "sumprod" (the user asked for a new branch); the merge
+  to master awaits the user's review.
+
+## THE SUMPRODUCT MERGE (2026-11-17)
+- The "sumprod" branch merged to master (fast-forward 10470d7 ->
+  6694553) and deleted locally + remotely after the user's review
+  ("looks good, commit"). The post-merge gates: --test all pass, the
+  idle gate MATCH, the maxres check 2,703,360 - EXACTLY the baseline
+  (the +16KB seen on the branch run was allocator granularity; the
+  merged tree sits back at the recorded value).
+
+## THE DOS TARGET: Makefile.wcc + the OpenWatcom README topic (2026-11-17)
+- THE USER'S NEWS: the app builds with OpenWatcom as an MS-DOS target
+  and runs smoothly on a 386SX/25 (slightly sluggish, expected).
+- Makefile.wcc committed at the root (the user's working file, TAB
+  recipes): wcc386/wcl386, -bt=dos -mf (the flat model) -3r (the 386
+  register calling) -ox -ei -za -w4 -zp8, the DOS4GW extender
+  (-l=dos4g), CURSESPATH pointing at the user's local PDCurses 3.9
+  (the README's step 4.1 tells the next person to edit it), the
+  buildno rule sh tools/buildno.sh build.dos/buildno.h build.count
+  (the interface verified against tools/buildno.sh), the explicit
+  per-file rules, the test/clean targets. GNU make ignores it unless
+  -f-invoked. build.dos/ gitignored. MY OWN near-miss: I typo'd the
+  SRCS line writing the file ("src/dos-removed") - caught and fixed
+  before the commit; the pasted file is authoritative, never alter
+  the working content when transcribing.
+- README.md: the user's notes merged VERBATIM as the topic "Cross
+  compiling with OpenWatcom on Macintosh for MS-DOS" (after Build &
+  run), lightly formatted to markdown; the code-reality review: the
+  flat model + dos4g match the sparse store's design rules (the 64KB
+  allocation cap, the >=24KB linker stack note added to the topic),
+  PDCurses 3.9, the -fo=.obj trick, the buildno interface.
+- The Unix side re-verified: make clean+make rc=0, --test all pass,
+  the idle gate MATCH, the maxres 2,703,360 (the baseline, unchanged
+  - a docs+makefile batch moves nothing).
+
+## THE BRAINF PERFORMANCE TABLE (user data, 2026-11-17)
+- The user's measured wall times for the full brainf run (~1769
+  passes, the BCD engine): Pentium 66 = 50s, 386DX/33 = 222s
+  (MS-DOS), Mac M1 = 0.35s (UNIX). Merged into the README's brainf
+  section (under examples/brainf.csd) as a fenced table, plus a
+  pointer line in the OpenWatcom DOS topic. The ratio Pentium66/M1
+  ~ 140x and 386DX33/M1 ~ 630x - the BCD arithmetic dominates (the
+  SX is ~expected-sluggish per the user's earlier note).
+
+## THE PICKUP AUDIT (2026-11-17)
+- The user asked: is everything saved for a later pickup? The audit
+  found and fixed three gaps: (1) the README's File format section
+  still documented CSD4 (the CSD5 update only reached AGENTS.md) -
+  fixed: the magic-in-the-version rule, the variable digit count,
+  the refusal/re-save wording; (2) SUMPRODUCT had no README section
+  (my AGENTS claim "documented here and in README" was
+  aspirational) - added near the abs family; (3) the stale merged
+  branches (notation, printfix, ref-val, safetyfix, turing) deleted
+  (git branch --no-merged = EMPTY, nothing unmerged).
+- Verified saved: AGENTS.md (the full engineering record), the
+  opencode.txt session memory (2224 lines), README.md (the DOS
+  topic, the perf table, the abs family, SUMPRODUCT, CSD5),
+  docs/functions.txt + rfc4180.txt, tests/ (the pty battery, the
+  idle reference capture, the frame harness, the reading driver,
+  the renderer + its selftest, precision_ref), Makefile.wcc,
+  tools/buildno.sh. The machine-local /tmp/cs_ref worktree (the
+  c5c8dbb reference build) is recreatable from git at any time.
+- Everything committed and pushed; the tree clean on master.
+
+## THE AGENTS.MD MAINTENANCE RULE (user request, 2026-11-17)
+- The user verified the standing instructions: the session memory rule
+  was explicit (the Read first item 1 + the workflow step 6), but
+  AGENTS.md's OWN maintenance was implied by practice, never a rule.
+- FIXED: the Read first section gains item 4 - "Maintain this file:
+  every batch appends its record here - AGENTS.md is the project's
+  engineering record, and a later pickup must be possible from
+  AGENTS.md + the session memory alone; both files are part of the
+  batch workflow's definition of done" - and the workflow's step 6
+  now says "Update .opencode/opencode.txt AND AGENTS.md". README.md
+  and docs/functions.txt stay the user-facing pair (updated when the
+  change is visible to the user).
+- The project state at the rule's commit: everything committed and
+  pushed (master = the DOS target + the perf table + the pickup
+  audit's README fixes), the tree clean, the standing battery green,
+  the maxres at the baseline. READY FOR PICKUP.
+
+## THE ;D F PREFILL + THE @ RULE (user report 2026-11-19)
+- TWO BUGS: (1) the ;D F From-To prefill showed "AA1" - the
+  composition glued the column letter ("A") in front of the
+  coordinate ("A1"); fixed: the plain cs_coord_str cursor location.
+  (2) the @ in the From-To prompt REPLACED the edit line - the old
+  `if (setmode)` swept setmode 2 into the replace.
+- THE REFINED @ RULE (the user's design): @ REPLACES when the field
+  is UNTOUCHED (n == 0 - the prefill is display-only) or setmode 1;
+  @ APPENDS once the user modified the text (the keepgt "A1>" seed,
+  direct typing). An empty buffer makes the append the insert anyway
+  (the copy corners unchanged).
+- VERIFIED (the working pty driver - see the driver lesson below):
+  the prefill "A3" at A3; the @ on the untouched field replaces with
+  the cursor location; the > seeds "A3>"; the arrow moves; the @
+  appends "A3>A4"; the clear works (A1/A2 survive); the goto @
+  replaces; the copy corner appends. The "cursor moved to column B"
+  mystery: my probe's stray \r after the y - the verify returns on y
+  and the \r did the MANUAL'S documented RETURN-moves-right
+  (A5->B5) - the app correct, the probe wrong.
+- THE PTY DRIVER LESSON (two days lost): the python pty.fork()
+  drivers BROKE on this machine (the app ignored all keys) - the
+  slave's WINDOW SIZE is 0x0 and ncurses can't run; THE FIX: set the
+  winsize via TIOCSWINSZ BEFORE the exec (the openpty + ioctl +
+  the manual fork/exec pattern, /tmp/pd.py). The Nov-17 probes
+  worked; the os/toolchain state changed by Nov 19. THE EXPECT
+  TRANSPORT ALWAYS WORKED. ALSO: ncurses' minimal-delta
+  optimization splits text across cursor moves ("A3\b4") - literal
+  expect patterns CANNOT match; render the frame or match the
+  deltas. ALSO: this terminal's terminfo defines the arrows as the
+  application-mode \EOB sequences (kcud1=\EOB) - the cursor-mode
+  \E[B sends NEVER worked in the probes; use \033OB.
+- Gates: --test all pass, the idle gate MATCH, gcc-14 zero warnings,
+  the maxres 2,703,360 (the first run showed +32KB, the repeat at
+  the baseline - transient allocator arena state).
+
+## BATCH (master, 2026-11-22): the long-path + read-error batch:
+- USER ISSUES: (1) the load file-name field crashed at ~56 typed
+  chars; (2) a missing file on LOAD answered "write error xxx not
+  found" - a write error on a read path.
+- CRASH ROOT CAUSE: prompt_str_core's sprintf(line,"%s %s",pr,buf)
+  into a fixed char line[100] with buf[80] - the load prompt text is
+  45 with the space, so input past ~55 chars smashed the stack. THE
+  CLASS applies to every long-text prompt (prompt_edit_paint too).
+  Even uncrashed, the dialogs truncated answers to 39 (name[40]) and
+  fname[40] capped the stored name.
+- FIX: CS_PATHMAX 256 (cs.h, user-chosen) on fname/cs_cmdfile, the
+  dialog name/dflt/npath buffers, the save probe path; internal
+  path[CS_PATHMAX+4] in cs_save/cs_load/cs_file_password (name+".csd").
+  prompt_str_core: buf[CS_PATHMAX+4], typing clamped at
+  min(maxlen-1,sizeof(buf)-2) (no silent commit truncation), the line
+  composed by the bounded prompt_line() helper (no snprintf - DOS).
+  prompt_edit_paint uses the helper; cs_prompt_coord got the maxlen
+  clamps (commit, >-seed, @-insert). cs_draw_prompt_text paints the
+  SUFFIX when the text overflows the screen (the edit-field rule) and
+  clamps the rest cursor to the width - short texts byte-identical.
+  cs_savename's hardcoded 100-char cap deleted (outn-5 is the bound).
+  print.c dest[40] left at 40 (scope: the load path; no crash
+  anywhere now, truncation bounded - flagged).
+- MESSAGE: the three loader open-failure sites paint "read error %s
+  not found" (user-chosen; flagged: not in the manuals). ALL FOUR
+  old uses of "write error ... not found" were load-side - the
+  save-side string was never painted by a failing write. The save
+  dialogs keep "can't open file"/"can't open".
+- THE REPAINT TRAP (one pty round): cs_load_dialog's cs_draw() after
+  the load WIPES the message row (paint_status) - the loader's reason
+  painted before the draw never showed; the old fallback probe
+  existed to paint a second reworded message after the draw. NEW:
+  cs_msg_repaint() (screen.c, exported) re-paints lastmsg AFTER the
+  draw - the loader's own wording survives for EVERY failure class
+  (the old code left READ ERROR / MEMORY IS TOO LOW wiped). The
+  fallback probe is deleted.
+- NEW EXPORTS: cs_last_msg(char*,int) (test hook, bounded copy) and
+  cs_msg_repaint().
+- PINS (+7, 977 total): the 240-char name save/load round trip
+  (A1=7), the exact missing-CSD and missing-CSV message strings.
+- GATES: --test 977 ok; idle gate MATCH; frame harness 16
+  checkpoints; pty lp70/lp50 (62-char no crash + message, 50-char
+  full message); maxres inside noise (NOTE: maxres varies up to
+  +-80KB run-to-run on this machine - the reference build measured
+  2,719,744..; compare ranges, not single numbers). build.count 339.
+  tests/__pycache__/ added to .gitignore. README's CLI-load section
+  updated (the new string + the 256-char note).
+- HARNESS GOTCHA (2026-11-22): frame_harness.py's DEFAULT refdir is
+  /tmp/cs_master, which no longer exists - the run "fails" 16/16 with
+  'couldn\'t change working directory to "/tmp/cs_master"' and EMPTY
+  old frames (a config failure, not a diff). ALWAYS pass the refdir
+  explicitly: python3 tests/frame_harness.py /private/tmp/cs_ref
+  (the c5c8dbb reference worktree; rebuild it with the copied
+  Makefile + make clean && make if the binary is missing).
+
+## THE SESSION MERGE (2026-11-22): the long-path session's export
+- The user ran a SECOND OpenCode session on the same project (the
+  long-path + read-error batch) and exported it to
+  /Users/egon/tmp/test.json (the OpenCode session JSON: info +
+  messages, the content arrays carrying the text/reasoning/tool
+  parts). MERGED: the work was already on master (68768a1) with the
+  AGENTS.md and the opencode.txt records written by that session -
+  the audit found nothing missing except the items below.
+- THE INTERACTIVE MAXRES RECIPE (from that session): the pty wrapper
+  measuring ru_maxrss of BOTH builds (the new + the reference) in
+  ONE session - comparing ranges cancels the ASLR/allocator noise
+  (the +-80KB run-to-run variance; the reference build measured
+  2,719,744 in the same session). Sketch: pty.fork the binary, drain
+  ~4s, ESC + ";Q" + "Y", wait4, read ru.ru_maxrss - one line per
+  build appended to a file.
+- THE HARNESS PROGRESS LESSON: the harness's stdout through
+  "tail -25" looks EMPTY while running (the pipeline flushes only at
+  the end) - the progress is visible in tests/.scratch/fc_new_N.raw
+  (the file currently being captured).
+- THE HARNESS RUN VALIDITY: the first background run "failed" 16/16
+  with EMPTY old frames - the STALE DEFAULT refdir (/tmp/cs_master,
+  gone) - re-run with /private/tmp/cs_ref explicitly (the c5c8dbb
+  reference worktree was restored for it: the copied Makefile +
+  make clean && make).
+
+## THE BUILD SYSTEM ADOPTION (user request, 2026-11-22)
+- THE DOS BUILD IS A STANDING BATCH STEP: . ~/opt/openwatcom/env.txt
+  && wmake -f Makefile.wcc - zero errors AND zero warnings required
+  (wcc386 at -w4). OpenWatcom per-machine at ~/opt/openwatcom
+  (source env.txt for WATCOM/PATH/INCLUDE/EDPATH); PDCurses
+  precompiled at ~/opt/pdcurses (CURSESPATH in Makefile.wcc updated
+  from the user's local copy path).
+- THE GCC-14 SECOND BUILD: make gcc = the same sources/flags with
+  CC=gcc-14 into build.gcc/ + its --test run (the free portability
+  check). The Makefile's output dir is parameterized (OUTDIR=build
+  default); make clean removes BOTH dirs. THE COUNTER: the gcc
+  build COPIES build/buildno.h (no regeneration) - one source change
+  bumps build.count once via the cc build (the double-bump avoided).
+- THE FIRST STRICT DOS PASS SURFACED TWO PLATFORM WARNINGS (the
+  point of the gate!): (1) W124 comparison-always-0 - Watcom's
+  time_t is UNSIGNED, the LCG seed's negative-clock branch was a
+  tautology -> deleted (a pre-1970 clock only wraps an LCG seed);
+  (2) W201 unreachable code - the --test's 64 KiB chunk guard folds
+  constant -> the failure branch guarded with a volatile sizeof
+  read (the guard stays, Watcom stays quiet). BOTH FIXED AT THE
+  SOURCE - all three compilers (cc/clang, gcc-14, wcc386) build
+  zero-warning now.
+- VERIFIED: make (cc) rc=0 zero warnings; make gcc rc=0 zero
+  warnings + the gcc --test all pass; the DOS build zero
+  warnings/errors (322KB LE executable); the cc --test all pass;
+  the idle gate MATCH; build.count 345 (the source change + the
+  counter behavior verified: a no-op make/wmake does not bump).
+
+## THE ULTRIX TARGET (user request, 2026-11-22)
+- The Makefile: UNAME = $(shell uname -s); ifeq ULTRIX -> CC = gcc
+  (the ancient cc unused) + CFLAGS += -DULTRIX.
+- The curses inclusion is SINGLE-POINT in cs.h now: the seven
+  per-file <curses.h> includes removed, cs.h carries the
+  #ifdef ULTRIX block (cursesX.h + the extern declarations) /
+  #else <curses.h>. All the use comes after the includes - no
+  order risk.
+- THE EXTERN SET (verified against the SHIPPED cursesX.h the user
+  placed at /Users/egon/tmp/cursesX.h - READ IT BEFORE GUESSING):
+  the TextStar set (beep delwin endwin idlok keypad mvwprintw
+  noecho nonl overwrite raw touchwin waddch waddstr wattroff
+  wattron wattrset wclear wclrtoeol wdelch wdeleteln werase
+  winsertln wmove wrefresh) + OURS (curs_set ungetch nodelay).
+  cursesX.h MACROS every stdscr form we call (getch move clear
+  clrtoeol refresh erase attron/attroff/attrset mvaddch mvaddstr)
+  - NEVER declare those (a declaration macro-expands into a
+  syntax error); it DECLARES initscr/newwin/subwin/newpad/
+  longname/erasechar/killchar/wgetch/newterm (old-style, untyped
+  params); it DEFINES all our KEY_* constants (KEY_BACKSPACE
+  KEY_ENTER KEY_DC - no KEY guards needed) + A_REVERSE/A_NORMAL +
+  ERR/OK. PITFALLS: "#define bool char", "#define reg register",
+  TRUE/FALSE/ERR/OK - no identifier of ours may collide (checked).
+  KEY_RESIZE does not exist -> the guards handle it (no
+  auto-resize detection on ULTRIX).
+- FLAGGED RISK: curs_set in neither the header nor possibly the
+  library - the call falls back on ERR; if the ULTRIX link fails
+  on the symbol, wrap the two calls in #ifdef.
+- SYNTAX-CHECKED HERE with a cursesX stub (/tmp/ultrix_inc): the
+  stub caught (1) nodelay MISSING from the extern list (we call it
+  in cs_kb_nodelay_set/cs_getch_nodelay) and (2) help.c's
+  mvaddstr(const) - ULTRIX's waddstr takes char*, the call casts.
+  The stub pattern is the way to check the ULTRIX path without a
+  ULTRIX machine.
+- GATES: the cc/gcc/DOS builds zero-warning unchanged (the #else
+  path is byte-identical), --test x2 all pass, the idle gate MATCH,
+  the maxres 2,703,360 = the baseline.
+
+## THE RENAME: main.c -> cs.c (user request, 2026-11-22)
+- The UNIX tradition: the main file carries the application's short
+  name - cs.c joins cs.h. git mv (the history preserved: git log
+  --follow keeps the file since the initial commit).
+- The reference sites: the Makefile (SRCS + the OBJS entry
+  $(OUTDIR)/cs.o - THE OBJS LINE WAS MISSED IN THE FIRST PASS: the
+  build broke with "No rule to make target build/main.o" until
+  fixed - the lesson: a file rename has TWO reference classes in a
+  makefile, the SOURCES and the OBJECTS), Makefile.wcc (SRCS + the
+  explicit rule renamed to build.dos/cs.obj), the source maps in
+  README/AGENTS.
+- The historical records KEEP main.c (they describe the past state
+  - the 15 opencode.txt mentions and the AGENTS batch entries stay
+  as written; the rename entry is the mapping).
+- Gates: the three compilers zero-warning (cc/gcc-14/wcc386), --test
+  x2 all pass, the idle gate MATCH, the maxres 2,752,512 (~the
+  baseline + one 32KB allocator step, the run-to-run variance the
+  record already documents).
+
+## THE DEL KEY ON ULTRIX + THE PORTABLE buildno.sh (2026-11-23)
+- buildno.sh ADOPTED THE USER'S PORTABLE VERSION verbatim (with our
+  comment header): no $() substitution, no $(( )), no printf -
+  backticks/expr/test/echo (the Bourne core). OURS USED THREE
+  ULTRIX-HOSTILE CONSTRUCTS ($() and $(( )) and printf). Verified:
+  sh/bash/dash runs, the corrupt-counter reset, the usage error,
+  the no-op semantics in all three makefiles (354/355 stable).
+- THE DEL FIX: cs_del_scan() (screen.c, exported) - the ESC-peek
+  pattern from the TextStar session log the user supplied: peek
+  nodelay after the ESC; ESC [ 3 ~ = the DEL key consumed;
+  anything else ungetch'ed back LIFO (skipping ERR); a lone ESC
+  peeks ERR instantly (no latency). FOUR SITES: the main loop's
+  case 27 (the DEL runs the ;D E entry-delete) + the three prompt
+  editors (the DEL = the field's backspace-left). PLUS the
+  pre-existing gap the probe exposed: the prompts NEVER handled
+  the curses-translated KEY_DC (the DEL did nothing in a prompt on
+  ANY platform) - the backspace if-chains gain || ch == KEY_DC.
+- THE ULTRIX EXTERNS were ALREADY THERE (the ULTRIX batch added
+  nodelay/ungetch to cs.h) - no prototype work, unlike TextStar.
+- VERIFIED: the DEL deletes the current cell (the cursor stays),
+  the DEL in a prompt backspaces the field, the lone ESC unchanged,
+  --test all pass, the idle gate MATCH, the three compilers
+  zero-warning, the maxres 2,703,360 = the baseline. THE RAW
+  ESC [ 3 ~ PATH: exercised only on ULTRIX (the user verifies
+  there - flagged).
+- THE TOOLING NOTE: /tmp gets cleaned between the days - the probe
+  tooling (render3.py, pd.py, the expect scripts) is NOT committed
+  (the debug-only rule) and must be RECREATED from the session
+  memory recipes when needed. pd.py (the working driver) and
+  render3.py (the renderer) were recreated this session.
+
+## THE STUCK-ENTRY REGRESSION + THE CONTEXT-SENSITIVE DEL (2026-11-23)
+- THE USER'S REPORTS: the idle ';' no longer opened the command
+  menu, and the "3+3?" calculator stopped working - while the ';'
+  inside an entry still showed in the edit field. THE SINGLE ROOT:
+  the edit state STUCK at EDIT_EDITING - the DEL fix's
+  consumed-sequence branch SKIPPED edit_clear(), so the first DEL
+  pressed during an entry (a natural reflex while typing) left the
+  state editing forever; every ';' then appended and the '?' kept
+  evaluating a stale buffer. The pre-fix ULTRIX behavior cleared
+  the state because the ESC case ran (the leak "worked" that way).
+- THE SEMANTICS (the user's design, with the sharp reasoning): the
+  DEL IS CONTEXT-SENSITIVE - during an entry it ABORTS like ESC
+  (edit_clear + cs_prompt_hide); at idle it is the ";D E" entry
+  delete. THE REASON NOT TO MAKE THE DEL THE BACKSPACE-LEFT IN AN
+  ENTRY: a user deleting down to an empty field would flip the
+  state idle, and the NEXT DEL would silently delete the FORMULA
+  CELL beneath the entry - an accidental data-loss transition; the
+  abort reading eliminates the transition entirely. The PROMPT
+  fields KEEP the DEL = backspace-left (no trap: a prompt has no
+  cell-delete to fall through to; that is what makes DEL work in
+  the ;S/;L fields on ULTRIX).
+- APPLIED AT BOTH DEL PATHS: the cs_del_scan consumption (case 27)
+  AND the curses-translated KEY_DC case - the identical semantics.
+- VERIFIED (the working driver, the RENDERED frames - the probe's
+  first run had the line indices off by one: the type line is
+  index 20, the contents 21, the edit 22, the message 23, the
+  first grid row 7!): the entry in progress -> the DEL aborts ->
+  the ';' opens the menu; the formula cell + the replacement entry
+  -> the DEL aborts with the formula UNTOUCHED -> the idle DEL
+  deletes the cell (A1's 2.00 intact, the marks around the empty
+  C1). Gates: --test, the idle gate, gcc-14, the DOS build, the
+  maxres - all green.
+
+## THE USER'S PTY TOOLS IN tools/ (2026-11-23)
+- tools/pty.c (the master: the forwarding through a pty; the child =
+  argv[1] when given, else ./hec) and tools/hec.c (the slave: the
+  raw-mode hex dumper until the SPACE) - the USER'S byte-level
+  verification tools, now in the tree. Compile: cc tools/pty.c -o pty;
+  cc tools/hec.c -o hec (the root, gitignored). RUN FROM A TERMINAL:
+  ./pty [child] - the keys forwarded, the output byte-transparent.
+  THE NESTED VERIFY: my driver spawns ./pty [./build/calcstar] - the
+  keys through TWO pty layers.
+- THE FIXES ON ADOPTION: (1) the c_cflag |= ~(CS8) BUG in BOTH tools
+  - it ORs the COMPLEMENT of CS8, setting every unrelated c_cflag
+  bit (baud, parity) to garbage; the standard cfmakeraw form now
+  (c &= ~(CSIZE|PARENB); c |= CS8). (2) the winsize default 24x80
+  when TIOCGWINSZ yields 0x0 (the tool run from a script) - the SAME
+  lesson as the python drivers (the 0x0 slave window breaks ncurses).
+  (3) pty's child = the argv override (the calcstar runs).
+- THE NESTED BYTE-LEVEL VERIFY (the user's German-keyboard keys
+  through two pty layers): the Ctrl-^ = 1E, the DEL key =
+  1B 5B 33 7E (the raw ESC [ 3 ~ - the ULTRIX-untranslatable
+  sequence), the arrows = 1B 4F 42 (the application mode - the
+  cursor-mode \E[B is wrong for this terminal), the ^ = 5E, the
+  TAB = 09.
+- THE 0x1E BINDING (the user's tool CONFIRMED the key delivers
+  immediately on the German keyboard): cs.c's case 94 -> case 94 +
+  case 30 (0x1E) for the TEXT/NUMERIC toggle in BOTH contexts (the
+  idle flip + the in-entry pending toggle). THE MANUAL'S ^
+  CONVENTION: the CONTROL key (the cursor movement is ^S/^E/^X/^D/
+  ^Z) - 6.4's data toggle = the CONTROL-^, our old binding (the
+  literal caret) was the misread; BOTH are bound now. The German-
+  keyboard rationale (the user's dump-tool findings): the Zirkumflex
+  key is a DEAD KEY - the first press latches at the IM (the
+  terminal shows the pending ^; NOTHING delivered), the second
+  delivers 0x5E (the pending ^ removed), the focus switch CANCELS
+  the latch (the pattern replays) - the app toggles on every SECOND
+  press; the control-^ fires EVERY press.
+- APP-LEVEL VERIFY (the calcstar through pty through the nested
+  driver): the Ctrl-^ flips the type immediately (the text/numeric
+  round trip), the DEL through the tool deletes the cell.
+
+## THE MINGW-W64 WINDOWS TARGET (user request, 2026-11-23)
+- The user installed mingw-w64 (system wide - NOTHING to source, unlike
+  OpenWatcom) and wrote Makefile.mingw: x86_64-w64-mingw32-gcc, the
+  SAME pedantic flags as the Unix build (-std=c89 -pedantic -Wall
+  -Wextra -pedantic-errors), PDCurses precompiled at
+  ~/opt/pdcurses.mingw (wincon/pdcurses.a), the binary =
+  build.mingw/calcstar.exe (PE32+ x86-64).
+- THE STANDING BATCH STEP: make -f Makefile.mingw - zero warnings
+  required, like the DOS gate. The four build trees are independent
+  (build, build.gcc, build.mingw, build.dos); the mingw clean removes
+  only build.mingw. The buildno counter: each tree regenerates its
+  header when missing (one bump per tree per full regeneration) - the
+  no-op builds never bump.
+- THE FIRST PASS CAUGHT THREE WARNINGS clang/gcc-14 DON'T: the
+  -Wformat-overflow on the --test's sprintf(t, "%d", ...) into
+  char t[8] (the int can theoretically be 11 chars; the values are
+  1..511, at most 3) - the same class as the dflt[8] -> dflt[16]
+  fix; the buffers widen to 16. ALL FOUR COMPILERS now build
+  zero-warning (cc/clang, gcc-14, wcc386, mingw-w64).
+- GATES: cc rc=0 zero warnings + --test all pass; gcc-14 rc=0; the
+  DOS build 0 warnings/errors; the mingw build rc=0 zero warnings
+  (PE32+ verified); the idle gate MATCH; the maxres 2,703,360 = the
+  baseline.
+
+## THE STATE AT PICKUP (2026-11-23, the documentation pass)
+- THE USER VERIFIED: the ULTRIX build clean and working; the Windows
+  (mingw-w64) target adopted; the DOS and gcc-14 gates standing.
+- THE FIVE COMPILERS BUILD ZERO-WARNING: cc/clang (make), gcc-14
+  (make gcc), mingw-w64 (make -f Makefile.mingw), wcc386 (wmake),
+  and ULTRIX's gcc (the user's machine). The four build trees:
+  build/, build.gcc/, build.mingw/, build.dos/ (each gitignored,
+  each clean removes its own or all via make clean for the first
+  two).
+- THE DOCUMENTATION AUDIT (the fixes): the README gained the CSV
+  section, the four-compiler build targets, the Ctrl-^ and the
+  context-sensitive DEL in the keys table, the .csv dispatch note;
+  the AGENTS source map was STALE (src/main.c + CSD4 rows - the
+  rename's map edit had silently failed on the whitespace) - fixed
+  (src/cs.c, CSD5 + the CSV, the build trees and tools paragraph).
+- EVERYTHING ELSE VERIFIED CURRENT: AGENTS.md (the batches through
+  the mingw gate), opencode.txt (this file), docs/functions.txt
+  (the rule: update with every new function), tests/ (the battery),
+  Makefile.wcc/mingw.
+- THE PICKUP PATH: read AGENTS.md first (the rule), then this file's
+  tail. The standing battery: make clean && make; make gcc; make -f
+  Makefile.mingw; . ~/opt/openwatcom/env.txt && wmake -f
+  Makefile.wcc; the maxres (/usr/bin/time -l ./build/calcstar
+  --test, the baseline 2,703,360 +-80KB); the idle gate
+  (tests/idle_gate.py); the frame harness
+  (tests/frame_harness.py /private/tmp/cs_ref - the refdir
+  EXPLICITLY, the default is stale).
+- THE OPEN ITEMS: none known. The user's active interests: the
+  multi-platform verification (the DOS/Windows/ULTRIX binaries run
+  on their machines), the German-keyboard ergonomics (the
+  control-^, the dead-key findings), the performance table (the
+  brainf run on the period hardware).
+
+## THE ;W HEADING RULE — BACK TO FIDELITY (user decision, 2026-11-23)
+- The user's decision: the ;W line shows a heading ONLY when the
+  cell is a TEXT cell; everything else (numeric, empty, allocated,
+  error) shows the manual's "---". Option A (the faithful rule)
+  over the flagged extension (the numeric display-format titles) -
+  "this feature is rarely used, but when it is, it should behave
+  like our paragon".
+- what_heading (command.c): the CE_TEXT branch keeps the contents;
+  the CE_NUM branch is GONE (the In! token too) - the numerics fall
+  to ---. The derived-string cells (CE_NUM + strres, non-error)
+  STILL show the string (our derived type is text-valued
+  everywhere - flagged choice, the original had no such cell).
+- VERIFIED (the pty, the rendered frames): ---,Hello (the user's
+  scenario); RowTitle,ColTitle (the all-text, IN THE CURSOR'S ROW -
+  my first probe was wrong: the row title reads the cursor's row,
+  so the text must be in THAT row); ---,--- (the all-numeric);
+  ---,--- (the empty column); str,Hello (the derived string);
+  ---,--- (the error cell). The standing battery green (the cc
+  build, --test, the idle gate, gcc-14, the DOS build, the maxres).
+- THE DOCUMENTATION RULE PAID OFF: the AGENTS ;W note was updated
+  in place (the flagged-choice line reversed with the date), and
+  the notes carried the whole history (the swapped reads, the A7
+  example, the dash count).
+
+## THE STATE AT PICKUP (2026-11-23, the second pass)
+- SINCE the first state entry: the ;W fidelity batch (the text-only
+  heading rule) + the README's ;W description added (the Commands
+  section - the What command's display rule documented).
+- ALL FIVE COMPILERS ZERO-WARNING (cc, gcc-14, mingw-w64, wcc386,
+  ULTRIX's gcc on the user's machine), the standing battery green,
+  the maxres inside the baseline's noise, the git clean/synced at
+  be9ded0+.
+- The pickup path is unchanged: AGENTS.md first, then this file's
+  tail; the standing battery per the AGENTS workflow (steps 1-7).
+
+## THE PASS CAP 1000000 (user decision, 2026-11-26)
+- The configurable-limit discussion (the "Limit ? 10000" prompt) was
+  SUPERSEDED by the user's simpler decision: raise CS_MAX_PASSES
+  10000 -> 1000000. The rationale: enough for very long-running
+  programs; the ESC is the safety valve (the poll fires between
+  every pass - a runaway iteration is always interruptible; the
+  "Calculating ... (pass N)" line shows the runaway live).
+- The int pass counter and the %d message hold 1000000 on all the
+  compilers (the 32-bit ints incl. Watcom's -mf flat model).
+- The --test pin (the never-settling counter "1:SET(A1,VAL(A1)+1);
+  RECALC();0:0") updated to 1000000 - it now doubles as the
+  cap-performance probe: a million passes HEADLESS in ~6s (the
+  M1). The interactive cost: the per-pass paints make the
+  interactive million-pass run slower (the 386DX-33's per-pass
+  ~0.125s => the cap would be ~35 hours there - the ESC is the
+  user's control).
+- The README's two 10000-pass mentions updated to 1000000.
+- GATES: all four compilers zero-warning, --test all pass (the pin
+  included), the idle gate MATCH, the renderer selftest FAILS: 0,
+  the maxres 2,719,744 (the noise range).
+
+## THE MANDELBROT FRACTAL + THE BRANCH RULE (2026-11-26, branch "mandel")
+
+- **THE BRANCH RULE (user, 2026-11-26 — WRITE EVERYWHERE, IT BINDS ALL
+  FUTURE BATCHES)**: source-code-changing modifications are built on
+  a NEW BRANCH and are NOT pushed to GitHub.  The user tests the
+  branch build; only on their OK do we merge to master and push.
+  Documentation-only changes may go straight to master.  AGENTS.md's
+  workflow step 7 carries the rule.  THIS batch (mandel) is the first
+  under it: committed on the branch, unpushed, awaiting the user's
+  test of examples/mandel.csd.
+- The fractal: the user's 1982 BASIC escape-time program as a
+  12-formula state machine (fd_mach[] + fractal_build() in cs.c, the
+  brainf pattern).  State row 28 (A28 X, B28 Y, C28/D28 A/B, E28 I,
+  F28 mode 0=init-c/1=init-z/2=run/3=halt, G28/H28 C1/C2, I28 T,
+  J28 M, K28 advance flag), machinery row 29 B..M.  Output: one char
+  per cell, rows 1..25 x columns A..BW, via
+  SET(REF(VAL(A28)+1,VAL(B28)+1),CHR(48+I+7*(I>9))) (interior = CHR(32)).
+- THE BUG CLASS: the mode chain fires DOWN the row within one pass;
+  the first version never reset the mode after a point (mode stayed
+  2, every pass iterated stale A/B, escaped at I=0 forever — 1776
+  passes, all "0", A -> 9.9E+826).  The advance pass sets mode (Y=25)*3.
+- THE REFERENCE: exact 40-digit truncated-decimal Python
+  (/tmp/mandel/ref2.py — wiped between sessions; the pinned grid
+  lives in src/cs.c as fd_ref[25]).  11511 passes; all 1775 decisions
+  match the truncated 30-digit engine.  THE BASIC SEEDS z0 = c
+  (A=C1,B=C2 before the loop) — not z0 = 0.
+- THE LOADER WIDTH RELAXATION (flagged): fileio.c accepts widths
+  1..63 (was 3..63); the width COMMAND unchanged.  mandel.csd bakes
+  colw[0..70]=1 (71 cols x 2 chars ~ 142 terminal columns).
+- --genfractal regenerates examples/mandel.csd (pristine, All-mode).
+- Timing: 11511 passes ~1s headless, ~8.7s interactive (M1, live
+  per-pass repaints, ~39 B/pass = 446 KB).  ESC interrupts; ;R A
+  resumes from the exact state (pty-verified).
+- PTY GOTTCHA (mine): after an interrupt or a completed run, a stray
+  SPACE keystroke STARTS A TEXT ENTRY (idle space = data) — the next
+  ';' then types INTO the entry.  Probe scripts must not send
+  trailing spaces; the app was right.
+- GATES: --test all pass (9.2s), the idle gate MATCH, the renderer
+  selftest clean, four compilers zero-warning, maxres --test
+  2,801,664 (+98 KB, the new ~1800-cell fixture, in scope).
+- USER DECISIONS 2026-11-26: the faithful width minimum stays — the
+  ;F command keeps 3..63 ("Width must be 3 - 63"), narrow widths are
+  a FILE-only property through the loader's 1..63 acceptance (a
+  widened mandel column can't be hand-narrowed; --genfractal
+  regenerates).  The user tested the branch OK -> merged to master
+  and pushed (the first batch through the branch rule).  The README
+  mandel chapter is now the full treatment (BASIC source, layout,
+  the 12 formulas verbatim, the pass walkthrough, running recipe).
+
+## THE DOC AUDIT (2026-11-26, straight to master per the branch rule)
+- The user asked "is everything up to date documentation wise" — the
+  audit found three gaps, all fixed: (1) AGENTS.md's source-map
+  src/cs.c line now names the example builders
+  (bf_build, fractal_build/fd_mach) and both genprobes;
+  (2) the maxres --test baseline block updated 2,703,360 ->
+  2,801,664 (the mandel fixtures; the old number stays as history in
+  the mandel record); (3) the README build comment dropped the
+  long-removed -lm (LDLIBS = -lcurses only).
+- NEW BASELINE LINE: the mandel example loaded + ;R A to halt
+  interactive maxres = 2,293,760 bytes (measured via a pty +
+  /usr/bin/time; the probe recipe: pump ;R A, wait for 2s of output
+  silence (the settle), then ;Q + Y at "verify Y/N - " for a CLEAN
+  exit - killing the app SIGTERM style leaves /usr/bin/time's report
+  unwritten or the wait blocked; the quit flow is the reliable exit).
+- docs/functions.txt re-verified complete: all 96 parser fn-chain
+  names documented.
+- TESTMODE SPLIT: DEFERRED to the bucket list (the user's decision).
+  The settled design, for a future pickup: guard run_tests + helpers
+  + fixture builders (bf_build/fractal_build/fd_mach/fd_ref) + the
+  --genbf/--genfractal genprobes + the test-only exports
+  (cs_last_msg, cs_dep_check_range) under #ifdef TESTMODE; default
+  targets stay production; `make test` variants build SEPARATE trees
+  (build.test/build.gcc.test/build.mingw.test + a DOS compile-only
+  variant); EVERY batch must still compile the TESTMODE variant
+  zero-warning under clang + gcc-14 (and the DOS gate) so the
+  guarded code cannot rot.  Win: ~80-120 KB of text off every
+  binary, most meaningfully the DOS4GW .exe.
+
+## THE LOCK BATCH (user reports, 2026-11-29, branch "lockfix")
+- ;= B was both-or-nothing (any lock -> unlock both) — now the two
+  independent toggles (user-specified; flagged, the manuals don't
+  describe mixed states).  The oscillation: row-locked + B -> rows
+  off/cols on; B again -> cols off/rows on.
+- THE 1981 MANUAL RULE FOUND AND APPLIED: "the screen scrolls before
+  the cursor reaches the locked column... it is as if the array
+  starts in the second column... analogous for rows" (the
+  extended-What chapter, notes/CalcStar_1981.txt ~line 2281).  The
+  cursor inside the locked area anchors the window at the lock edge:
+  scroll_h/scroll_v re-anchor home for a frozen-area cursor (the old
+  early-return skipped scrolling).  Arrows were immune (the left-
+  clamp lands home first); Goto/TAB/@ jumps were not (cs_stay_visible
+  early-returned for the "visible" frozen target).  NOT a flagged
+  deviation — manual-verified fidelity restoration.
+- THE UNLOCK STRAND: cs_lock_cmd now calls cs_stay_visible() after
+  every lock change (with the new state) — the unlock with winRow
+  clamped at the old lock edge painted rows 3..12 with the cursor
+  off-screen (the user's trace).  The unlocked re-anchor follows the
+  standard rules (flush left at the cursor when left of the window).
+- PINS +6 (the jump re-anchors both axes + the home no-ops).
+- PTY: the user's three traces verified; the mixed oscillation
+  verified.  PTY GOTCHA: cut segments cumulative-TO-the-mark, not
+  to-later-marks (my first slices blended states).
+- GATES all green; the branch awaits the user's test (the branch rule).
+- FOLLOW-UP REPORT (2026-11-29): the unlock of a lock-anchored view
+  re-anchored with the FLUSH-LEFT rule (|B |C... instead of the
+  pre-lock |A |B |C...).  FINAL RULE: cs_lock_changed(oldRows,
+  oldCols) (command.c, exported) saves each axis's window position
+  at 0->locked (lockWinCol/lockWinRow, -1 = unsaved), restores it at
+  locked->0, then cs_stay_visible() guarantees the cursor (a restore
+  that misses it is superseded by the visibility rules).  The user's
+  trace verified in the pty: unlock after lock@B2 -> Goto T20 ->
+  Goto B2 now shows |A |B |C... rows 1..10 with >e<f.  Pins +2
+  (the restore; the restore-misses-cursor case -> the right-anchor
+  winCol=16/winRow=9).  The earlier plain re-anchor fix is superseded.
+- USER TESTED THE LOCKFIX BRANCH OK (2026-11-29) -> merged to master
+  and pushed (the second batch through the branch rule; commit
+  734b5d5 + the doc updates).  Final maxres --test 2,785,280.
+
+## THE BOTTOM-PIN BATCH (user report, 2026-11-29, branch "scrollpin")
+- Jumping to A255 on a fresh sheet showed blank filler lines below
+  row 255 (no row-label pipes): winRow = curRow - off unclamped at
+  the bottom.  THE USER'S RULE (supersedes the "paint the pipes"
+  idea): whenever the window would reach past the sheet end, 255 is
+  PINNED as the last visible row, no matter how the cursor got
+  there.  One clamp in scroll_v (n + s > CS_MAXROW -> n = CS_MAXROW
+  - s; degenerate-lock guard keeps lock-wins); all paths covered
+  (everything funnels through scroll_v).  The cursor slides from
+  mid-window to the bottom line near the end (mirrors the top
+  clamp); the filler lines are now unreachable.  The horizontal
+  analog untouched (no right border in the layout).
+- PINS +5 (direct scroll_v: A255->245, A250->245, 249->244 mid-
+  window, the pinned no-op, the locked pin 248).
+- PTY GOTCHA: a sed range cut clipped the top data rows and made
+  the pinned frame look like the old window - render FULL frames.
+- GATES all green; the branch awaits the user's test (branch rule).
+- USER TESTED THE SCROLLPIN BRANCH OK (2026-11-29) -> merged to
+  master and pushed (the third batch through the branch rule).
+
+## THE ULTRIX LINK FIX (user report 2026-11-30, branch "ultrixfix")
+- THE REPORT: on Ultrix the link needs -lcursesX (we linked
+  -lcurses) and reports ungetch + curs_set UNDEFINED.  ROOT CAUSE:
+  both calls PREDATE the ULTRIX target (curs_set: the initial
+  commit 2026-11-08; ungetch: the key-stream batch 2026-11-14) and
+  the 2026-11-22 "verified" was COMPILE-ONLY (the cursesX.h stub
+  syntax check) - the linker was never exercised; the declarations
+  in cs.h satisfied the compiler, libcursesX lacks the definitions.
+  The 11-22 commit message itself flagged exactly this for curs_set
+  ("the user's ULTRIX build decides") - the decision fell through.
+- THE FIX: (1) the Makefile's ULTRIX block links -lcursesX (WATCH
+  THE LDLIBS ASSIGNMENT ORDER: the ifeq block must come AFTER the
+  base assignment - make's simple assignments are last-wins);
+  (2) screen.c's ULTRIX shims: ungetch = an app-level pushback ring
+  (32 entries, TRUE stack semantics - cs_del_scan pushes multibyte
+  DEL sequences back LIFO; TIOCSTI would APPEND and flip the byte
+  order - rejected) + curs_set = a no-op (the hardware cursor stays
+  visible, the 1982 look); (3) cs.h redefines cursesX's getch MACRO
+  to cs_ulx_getch at the single point (#undef getch first - cursesX
+  macros it to wgetch(stdscr)) - zero call-site churn, all 13
+  getch() sites covered.
+- THE NEW GATE: tests/ultrix_check.sh compiles the app -DULTRIX
+  against tests/cursesX.h (the STUB - the real header needs
+  <termio.h>) and LINKS against tests/ultrix_stub.c (a no-op
+  cursesX).  The stub header mirrors the REAL header's shape (the
+  stdscr macros, only initscr/newwin/subwin/longname/erasechar/
+  killchar/wgetch declared, KEY_RESIZE absent, the A_* constants
+  with the real header's values).  GATE GOTCHAS the run caught:
+  A_NORMAL missing from the stub, the mvwprintw varargs shape (cs.h:
+  (WINDOW*,int,int,...)), the attr functions' int-vs-chtype shapes
+  (cs.h's declarations govern - the real header declares nothing
+  for the w* family).  The link now succeeds - "compiles" must
+  never again masquerade as "links" for ULTRIX.
+- GATES: the ultrix check link OK; cc/gcc/mingw/DOS zero-warning;
+  --test all pass; idle gate MATCH; renderer selftest clean; maxres
+  2,752,512.  The user's real ULTRIX build is the authoritative
+  test (branch rule).
+- USER TESTED THE ULTRIXFIX BRANCH OK (2026-11-30): "finished
+  compiling on ULTRIX, works" - the first ULTRIX build of this app
+  that ever LINKED; merged to master and pushed (the fourth batch
+  through the branch rule).
