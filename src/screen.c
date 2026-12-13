@@ -29,49 +29,6 @@
 #include <ctype.h>
 #include "cs.h"
 
-#ifdef ULTRIX
-/* THE ULTRIX INPUT SHIM (user report 2026-11-30): libcursesX defines
- * neither ungetch nor curs_set - the cs.h declarations satisfied the
- * compiler, the link did not (both calls predate the ULTRIX target:
- * curs_set since the initial commit, ungetch since the key-stream
- * integrity batch 2026-11-14; the 2026-11-22 verification was a
- * COMPILE-time check with a cursesX.h stub and never exercised the
- * linker).  The shims live at the curses boundary here:
- *
- * ungetch - an app-level pushback ring with TRUE ungetch stack
- *     semantics: cs_del_scan pushes multi-byte DEL sequences back
- *     LIFO, and cs_poll_escape/cs_input_pending push typed-ahead keys
- *     back.  A tty reinsertion (TIOCSTI) would APPEND to the queue
- *     and flip the byte order - rejected.  The blocking reads drain
- *     the ring first: cs.h redefines cursesX's getch macro to
- *     cs_ulx_getch at the single point, so no call site changes.
- * curs_set - a no-op: the hardware cursor stays visible, the 1982
- *     terminal look (our app draws its own > < cell cursor).
- * Flagged: the no-op cursor and the shim are ULTRIX-only. */
-static chtype cs_ulx_ring[32];
-static int cs_ulx_n = 0;
-
-int cs_ulx_getch(void)
-{
-    if (cs_ulx_n > 0) return cs_ulx_ring[--cs_ulx_n];
-    return wgetch(stdscr);
-}
-
-int ungetch(int ch)
-{
-    if (cs_ulx_n >= (int) (sizeof(cs_ulx_ring) / sizeof(cs_ulx_ring[0])))
-        return ERR;
-    cs_ulx_ring[cs_ulx_n++] = (chtype) ch;
-    return OK;
-}
-
-int curs_set(int vis)
-{
-    (void) vis;         /* the hardware cursor stays as-is (a no-op) */
-    return OK;
-}
-#endif
-
 static char lastmsg[256];   /* the formatted text; the DISPLAY still
                              * truncates at 75 (the status row) - the
                              * buffer itself is big enough for long
@@ -100,17 +57,17 @@ int cs_win_rows(void)
 {
     int n;
     if (extended)
-        n = (LINES > 24) ? LINES - 9 : 15;
+        n = (CS_LINES > 24) ? CS_LINES - 9 : 15;
     else
-        n = (LINES > 24) ? LINES - 14 : 10;
+        n = (CS_LINES > 24) ? CS_LINES - 14 : 10;
     return n;
 }
 
-/* drawing width: full terminal (COLS).  Bigger terminals simply show
+/* drawing width: full terminal (CS_COLS).  Bigger terminals simply show
  * more columns; 80x24 is the minimum classic layout. */
 int cs_scrw(void)
 {
-    return COLS;
+    return CS_COLS;
 }
 
 /* geometry (line numbers on screen) */
@@ -143,38 +100,34 @@ void cs_compute_layout(void)
 }
 
 /* attribute-capable single character (the inverted cell-cursor marks) */
-static void cchra(int y, int x, char ch, chtype attr)
+static void cchra(int y, int x, char ch, int attr)
 {
-    if (y >= 0 && y < LINES && x >= 0 && x < cs_scrw())
-        mvaddch(y, x, (chtype) (unsigned char) ch | attr);
+    cs_io_putc_attr(y, x, ch, attr);
 }
 
 static void cchr(int y, int x, char ch)
 {
-    cchra(y, x, ch, A_NORMAL);
+    cchra(y, x, ch, CS_ATTR_NORMAL);
 }
 
-static void cputa(int y, int x, const char *s, chtype attr)
+static void cputa(int y, int x, const char *s, int attr)
 {
-    if (y < 0 || y >= LINES) return;
     while (*s && x < cs_scrw()) {
-        mvaddch(y, x, (chtype) (unsigned char) *s | attr);
+        cs_io_putc_attr(y, x, *s, attr);
         s++; x++;
     }
 }
 
 static void cput(int y, int x, const char *s)
 {
-    cputa(y, x, s, A_NORMAL);
+    cputa(y, x, s, CS_ATTR_NORMAL);
 }
 
 static void cputn(int y, int x, const char *s, int n)
 {
-    int w = cs_scrw();
-    if (y < 0 || y >= LINES) return;
-    while (n-- > 0 && x < w) {
+    while (n-- > 0) {
         char ch = *s ? *s++ : ' ';
-        mvaddch(y, x, (chtype) (unsigned char) ch);
+        cs_io_putc_attr(y, x, ch, CS_ATTR_NORMAL);
         x++;
     }
 }
@@ -296,7 +249,7 @@ static void blank_line(int y)
 {
     char wipe[128];
     int w = cs_scrw(), x = 0, k;
-    if (y < 0 || y >= LINES) return;
+    if (y < 0 || y >= CS_LINES) return;
     for (k = 0; k < (int) sizeof(wipe); k++) wipe[k] = ' ';
     while (x < w) {
         int n = w - x;
@@ -377,8 +330,8 @@ static void marks_paint(int col, int row)
     if (y < 0) return;
     cx = cell_x(col);
     /* the same guards as draw_rows' mark paint */
-    if (cx - 1 >= 4 && cx - 1 < cs_scrw()) cchra(y, cx - 1, '>', A_REVERSE);
-    if (cx + colw[col] < cs_scrw()) cchra(y, cx + colw[col], '<', A_REVERSE);
+    if (cx - 1 >= 4 && cx - 1 < cs_scrw()) cchra(y, cx - 1, '>', CS_ATTR_REVERSE);
+    if (cx + colw[col] < cs_scrw()) cchra(y, cx + colw[col], '<', CS_ATTR_REVERSE);
 }
 
 static void draw_rows(void)
@@ -400,7 +353,7 @@ static void draw_rows(void)
             if (row >= CS_MAXROW) break;   /* past the last row: stop */
         }
         y = row_line(row);
-        if (y < 0 || y >= LINES) continue;
+        if (y < 0 || y >= CS_LINES) continue;
         /* row label: "  1|", " 10|"; locked rows marked with '*' */
         {
             char lab[8];
@@ -435,8 +388,8 @@ static void draw_rows(void)
          * paints them INVERTED so they stay visible over cell contents */
         if (row == curRow) {
             int cx = cell_x(curCol);
-            if (cx - 1 >= 4 && cx - 1 < w) cchra(y, cx - 1, '>', A_REVERSE);
-            if (cx + colw[curCol] < w) cchra(y, cx + colw[curCol], '<', A_REVERSE);
+            if (cx - 1 >= 4 && cx - 1 < w) cchra(y, cx - 1, '>', CS_ATTR_REVERSE);
+            if (cx + colw[curCol] < w) cchra(y, cx + colw[curCol], '<', CS_ATTR_REVERSE);
         }
     }
     /* the full paint leaves the marks exactly here (the CURSOR
@@ -590,8 +543,8 @@ void cs_draw_prompt_text(const char *txt, const char *dots)
     int x;
     cs_compute_layout();
     promptvis = 1;
-    move(line_prompt, 0);
-    clrtoeol();
+    cs_io_move(line_prompt, 0);
+    cs_io_clr_eol();
     /* a long field shows the SUFFIX that fits (the edit field's
      * scrolling rule): the caret rests at the line end, so the user
      * must see what they just typed */
@@ -602,8 +555,8 @@ void cs_draw_prompt_text(const char *txt, const char *dots)
     x = n + ((dots && dots[0]) ? 1 + (int) strlen(dots) : 0);
     if (x >= w) x = w - 1;
     if (w < 4) x = 0;
-    move(line_prompt, x);
-    refresh();
+    cs_io_move(line_prompt, x);
+    cs_io_refresh();
 }
 
 /* the DEL key on the terminfo-poor systems (the user report,
@@ -621,14 +574,14 @@ int cs_del_scan(void)
 {
     int c1, c2, c3;
     c1 = cs_getch_nodelay();
-    if (c1 == ERR) return 0;
-    if (c1 != '[') { ungetch(c1); return 0; }
+    if (c1 < 0) return 0;
+    if (c1 != '[') { cs_io_unread_key(c1); return 0; }
     c2 = cs_getch_nodelay();
-    if (c2 == ERR) { ungetch(c1); return 0; }
-    if (c2 != '3') { ungetch(c2); ungetch(c1); return 0; }
+    if (c2 < 0) { cs_io_unread_key(c1); return 0; }
+    if (c2 != '3') { cs_io_unread_key(c2); cs_io_unread_key(c1); return 0; }
     c3 = cs_getch_nodelay();
-    if (c3 == ERR) { ungetch(c2); ungetch(c1); return 0; }
-    if (c3 != '~') { ungetch(c3); ungetch(c2); ungetch(c1); return 0; }
+    if (c3 < 0) { cs_io_unread_key(c2); cs_io_unread_key(c1); return 0; }
+    if (c3 != '~') { cs_io_unread_key(c3); cs_io_unread_key(c2); cs_io_unread_key(c1); return 0; }
     return 1;
 }
 
@@ -637,13 +590,13 @@ void cs_prompt_hide(void)
     promptvis = 0;
     lastmsg[0] = '\0';
     cs_compute_layout();
-    move(line_prompt, 0);
-    clrtoeol();
-    move(line_edit, 0);
-    clrtoeol();
+    cs_io_move(line_prompt, 0);
+    cs_io_clr_eol();
+    cs_io_move(line_edit, 0);
+    cs_io_clr_eol();
     draw_editline_idle();
-    move(line_edit, EDITTEXT_X);   /* idle cursor rests on the edit field */
-    refresh();
+    cs_io_move(line_edit, EDITTEXT_X);   /* idle cursor rests on the edit field */
+    cs_io_refresh();
 }
 
 /* passive low-memory warning (manual: "MEMORY GETTING LOW" is displayed
@@ -659,7 +612,7 @@ static void draw_memwarn(void)
     cput(extended ? 0 : 4, x, msg);
 }
 
-static void cs_msg_text(const char *s, chtype attr);
+static void cs_msg_text(const char *s, int attr);
 
 /* ---------------- the paint components (phase 2 split) ----------------
  * Each component owns a screen region and blanks it before painting
@@ -716,7 +669,7 @@ static void paint_status(void)
         int w = cs_scrw(), k;
         if (w > (int) sizeof(wipe)) w = (int) sizeof(wipe);
         for (k = 0; k < w; k++) wipe[k] = ' ';
-        cputn(LINES - 1, 0, wipe, w);
+        cputn(CS_LINES - 1, 0, wipe, w);
     }
     draw_cursorline();
     draw_typecont();
@@ -761,10 +714,10 @@ void cs_paint(void)
      * are painted by cs_msg() and vanish as soon as the next key causes
      * any repaint.  The STARTUP banner is the exception: it survives
      * repaints until the first keystroke clears it. */
-    if (startmsg_on) cs_msg_text(startmsg, A_REVERSE);
+    if (startmsg_on) cs_msg_text(startmsg, CS_ATTR_REVERSE);
     promptvis = 0;   /* a repaint always ends prompt mode */
     place_cursor();
-    refresh();
+    cs_io_refresh();
 }
 
 void cs_draw(void)
@@ -784,7 +737,7 @@ void cs_start_msg(const char *text)
     strncpy(startmsg, text, sizeof(startmsg) - 1);
     startmsg[sizeof(startmsg) - 1] = '\0';
     startmsg_on = 1;
-    cs_msg_text(startmsg, A_REVERSE);
+    cs_msg_text(startmsg, CS_ATTR_REVERSE);
 }
 
 int cs_start_msg_active(void)
@@ -869,7 +822,7 @@ void cs_msg(const char *fmt, ...)
     cs_msg_vfmt(lastmsg, (int) sizeof(lastmsg), fmt, ap);
     va_end(ap);
     lastmsg[75] = '\0';
-    cs_msg_text(lastmsg, A_REVERSE);
+    cs_msg_text(lastmsg, CS_ATTR_REVERSE);
 }
 
 void cs_msg_plain(const char *fmt, ...)
@@ -883,7 +836,7 @@ void cs_msg_plain(const char *fmt, ...)
     cs_msg_vfmt(lastmsg, (int) sizeof(lastmsg), fmt, ap);
     va_end(ap);
     lastmsg[75] = '\0';
-    cs_msg_text(lastmsg, A_NORMAL);
+    cs_msg_text(lastmsg, CS_ATTR_NORMAL);
 }
 
 /* an unbounded STRING result on the message row: copied bounded
@@ -895,7 +848,7 @@ void cs_msg_str(const char *s)
     strncpy(lastmsg, s, sizeof(lastmsg) - 1);
     lastmsg[sizeof(lastmsg) - 1] = '\0';
     lastmsg[75] = '\0';
-    cs_msg_text(lastmsg, A_NORMAL);
+    cs_msg_text(lastmsg, CS_ATTR_NORMAL);
 }
 
 /* the LAST message's text for the --test pins (bounded copy; the
@@ -916,37 +869,37 @@ void cs_last_msg(char *out, int outn)
 void cs_msg_repaint(void)
 {
     if (!lastmsg[0]) return;
-    cs_msg_text(lastmsg, A_REVERSE);
+    cs_msg_text(lastmsg, CS_ATTR_REVERSE);
 }
 
 /* shared paint: system messages are inverse (CalcStar behavior),
  * Evaluate answers are NOT: CalcStar shows the result plainly. The
  * terminal cursor never rests in the status bar: it belongs on the
  * edit line (idle position, or after typed text while entering) */
-static void cs_msg_text(const char *s, chtype attr)
+static void cs_msg_text(const char *s, int attr)
 {
     if (cs_headless) return;   /* --test mode: no screen */
     cs_compute_layout();
-    move(line_prompt, 0);
-    clrtoeol();
+    cs_io_move(line_prompt, 0);
+    cs_io_clr_eol();
     cputa(line_prompt, 0, s, attr);
     place_cursor();
-    refresh();
+    cs_io_refresh();
 }
 
 int cs_get_key(void)
 {
-    return getch();
+    return cs_io_read_key();
 }
 
-/* KEY_RESIZE helper: the terminal was resized while waiting for a key.
+/* CS_KEY_RESIZE helper: the terminal was resized while waiting for a key.
  * Repaints everything at the new size and returns 1 so the caller can
  * ignore the pseudo-key and wait again.  Callers in prompt loops redraw
  * their prompt themselves (or via the next loop iteration). */
 int cs_was_resize(int ch)
 {
-#ifdef KEY_RESIZE
-    if (ch != KEY_RESIZE) return 0;
+#ifdef CS_KEY_RESIZE
+    if (ch != CS_KEY_RESIZE) return 0;
     if (promptvis) {
         promptvis = 0;
         cs_draw();
@@ -969,7 +922,7 @@ int cs_prompt_char(const char *pr)
     promptvis = 1;
     for (;;) {
         cs_draw_prompt_text(prompttxt, "");
-        ch = getch();
+        ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;
         break;
     }
@@ -1019,7 +972,7 @@ static int prompt_str_core(const char *pr, const char *dflt, char *out,
         prompt_line(line, (int) sizeof(line), pr,
                     n ? buf : (dflt ? dflt : ""));
         cs_draw_prompt_text(line, "");
-        ch = getch();
+        ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;
         /* the ESC abort restores the screen at once (the user's
          * report, 2026-11-17): the prompt text used to linger on the
@@ -1030,7 +983,7 @@ static int prompt_str_core(const char *pr, const char *dflt, char *out,
             continue;
         }
         if (ch == 27) { cs_prompt_hide(); return -1; }
-        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+        if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER) {
             promptvis = 0;
             if (n == 0 && dflt && dflt[0]) {
                 strncpy(out, dflt, maxlen - 1);
@@ -1041,9 +994,9 @@ static int prompt_str_core(const char *pr, const char *dflt, char *out,
             out[maxlen - 1] = '\0';
             return (int) strlen(out);
         }
-        if (ch == KEY_BACKSPACE || ch == 8 || ch == 127
-#ifdef KEY_DC
-            || ch == KEY_DC
+        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127
+#ifdef CS_KEY_DC
+            || ch == CS_KEY_DC
 #endif
            ) {
             if (n > 0) buf[--n] = '\0';
@@ -1112,7 +1065,7 @@ int cs_prompt_coord(const char *pr, const char *dflt, char *out,
             prompt_edit_paint(pr, buf);
         else
             prompt_edit_paint(pr, dflt ? dflt : "");
-        ch = getch();
+        ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;
         if (cs_del_scan()) {           /* the DEL key (ESC [ 3 ~) on
                                         * the terminfo-poor systems */
@@ -1120,7 +1073,7 @@ int cs_prompt_coord(const char *pr, const char *dflt, char *out,
             continue;
         }
         if (ch == 27) { cs_prompt_hide(); return -1; }
-        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+        if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER) {
             promptvis = 0;
             if (n == 0 && dflt && dflt[0]) {
                 strncpy(out, dflt, maxlen - 1);
@@ -1168,9 +1121,9 @@ int cs_prompt_coord(const char *pr, const char *dflt, char *out,
         if (ch == 24) { cs_move_cursor(0, 1); cs_draw(); continue; }
         if (ch == 19) { cs_move_cursor(-1, 0); cs_draw(); continue; }
         if (ch == 4) { cs_move_cursor(1, 0); cs_draw(); continue; }
-        if (ch == KEY_BACKSPACE || ch == 8 || ch == 127
-#ifdef KEY_DC
-            || ch == KEY_DC
+        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127
+#ifdef CS_KEY_DC
+            || ch == CS_KEY_DC
 #endif
            ) {
             if (n > 0) buf[--n] = '\0';
@@ -1197,12 +1150,10 @@ int cs_prompt_coord(const char *pr, const char *dflt, char *out,
  * driver switches the keyboard to non-blocking for its ESC polls and
  * restores the previous state afterwards; cs_poll_escape must restore
  * THE WANTED MODE, not blocking - it runs inside the driver's passes) */
-static int cs_kb_nodelay;       /* 0 = blocking (default), 1 = non-blocking */
 
 void cs_kb_nodelay_set(int on)
 {
-    cs_kb_nodelay = on;
-    nodelay(stdscr, on);
+    cs_io_nodelay(on);
 }
 
 /* poll for an ESC keystroke: non-blocking read, 1 = ESC seen, else 0.
@@ -1215,7 +1166,7 @@ int cs_poll_escape(void)
 {
     int ch = cs_getch_nodelay();
     if (ch == 27) return 1;
-    if (ch != ERR) ungetch(ch);
+    if (ch >= 0) cs_io_unread_key(ch);
     return 0;
 }
 
@@ -1223,11 +1174,7 @@ int cs_poll_escape(void)
  * the wanted (driver) nodelay mode afterwards, like cs_poll_escape. */
 int cs_getch_nodelay(void)
 {
-    int ch;
-    nodelay(stdscr, TRUE);
-    ch = getch();
-    nodelay(stdscr, cs_kb_nodelay);     /* restore the wanted mode */
-    return ch;
+    return cs_io_peek_key();        /* -1 = no key queued */
 }
 
 /* 1 = a keystroke is already queued: the caller can skip an expensive
@@ -1238,8 +1185,8 @@ int cs_getch_nodelay(void)
 int cs_input_pending(void)
 {
     int ch = cs_getch_nodelay();
-    if (ch == ERR) return 0;
-    ungetch(ch);
+    if (ch < 0) return 0;
+    cs_io_unread_key(ch);
     return 1;
 }
 
@@ -1259,8 +1206,8 @@ static void place_cursor(void)
         off = (g_editlen > vis) ? g_editlen - vis : 0;
         x = EDITTEXT_X + (g_editlen - off);
         if (x > cs_scrw() - 1) x = cs_scrw() - 1;
-        move(line_edit, x);
+        cs_io_move(line_edit, x);
         return;
     }
-    move(line_edit, EDITTEXT_X);
+    cs_io_move(line_edit, EDITTEXT_X);
 }

@@ -334,11 +334,7 @@ void cs_toggle_celltype(void)
 void run_session(void)
 {
     int running = 1;
-    raw();
-    noecho();
-    nonl();
-    keypad(stdscr, TRUE);
-    if (curs_set(2) == ERR) curs_set(1); /* blink, else just visible */
+    cs_io_init();
     edit_clear();
     redraw();
     /* the startup banner first: a CLI load then happens on top of it
@@ -368,13 +364,13 @@ void run_session(void)
              * expensive repaint; paint only when the queue drains.
              * Phase 3: the flush paints what the mutators marked. */
             ch = cs_getch_nodelay();
-            if (ch == ERR) {
+            if (ch < 0) {
                 paint_pending = 0;
                 cs_paint();
                 continue;
             }
         } else
-            ch = getch();
+            ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;   /* terminal resized */
         if (cs_start_msg_active()) {
             /* the first keystroke clears the banner; that key then
@@ -435,7 +431,7 @@ void run_session(void)
                 winCol = 0;
             }
             break;
-        case '\r': case '\n': case KEY_ENTER:
+        case '\r': case '\n': case CS_KEY_ENTER:
             if (g_editstate == EDIT_EDITING) {
                 /* data has just been typed: the cursor STAYS in the cell;
                  * entry_commit repaints itself — an extra redraw here
@@ -503,7 +499,7 @@ void run_session(void)
             edit_clear();
             cs_prompt_hide();
             cs_touch(CS_D_CURSOR | CS_D_STATUS); break;
-        case KEY_BACKSPACE: case 8: case 127:
+        case CS_KEY_BACKSPACE: case 8: case 127:
             if (g_editstate == EDIT_EDITING && g_editlen > 0) {
                 g_edit[--g_editlen] = '\0';
                 if (g_editlen == 0) g_editstate = EDIT_IDLE;
@@ -658,8 +654,8 @@ int main(int argc, char **argv)
             cs_cmdfile[n] = '\0';
         }
     }
-    initscr();
+    cs_io_init();
     run_session();
-    endwin();
+    cs_io_done();
     return 0;
 }

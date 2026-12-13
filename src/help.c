@@ -62,33 +62,28 @@ static const char *page2[] = {
 #define P1N (int) (sizeof(page1) / sizeof(page1[0]))
 #define P2N (int) (sizeof(page2) / sizeof(page2[0]))
 
-static void draw_page(const char **pg, int n)
+static void draw_page(const char *const *pg, int n)
 {
     int i;
-    clear();
-    for (i = 0; i < n && i < LINES; i++)
-        /* ULTRIX's waddstr predates const: the pages are read-only */
-        mvaddstr(i, 0, (char *) pg[i]);
+    cs_io_clear();
+    for (i = 0; i < n && i < CS_LINES; i++)
+        cs_io_puts(i, 0, pg[i]);
 }
 
 void cs_help_cmd(void)
 {
     draw_page(page1, P1N);
-    refresh();
+    cs_io_refresh();
     for (;;) {
-        int ch = getch();
-#ifdef KEY_RESIZE
-        if (ch == KEY_RESIZE) { draw_page(page1, P1N); refresh(); continue; }
-#endif
-        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 27) break;
+        int ch = cs_io_read_key();
+        if (ch == CS_KEY_RESIZE) { draw_page(page1, P1N); cs_io_refresh(); continue; }
+        if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER || ch == 27) break;
     }
     draw_page(page2, P2N);
-    refresh();
+    cs_io_refresh();
     for (;;) {
-        int ch = getch();
-#ifdef KEY_RESIZE
-        if (ch == KEY_RESIZE) { draw_page(page2, P2N); refresh(); continue; }
-#endif
-        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 27) break;
+        int ch = cs_io_read_key();
+        if (ch == CS_KEY_RESIZE) { draw_page(page2, P2N); cs_io_refresh(); continue; }
+        if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER || ch == 27) break;
     }
 }

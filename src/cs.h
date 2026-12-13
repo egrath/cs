@@ -16,52 +16,42 @@
  * bool, reg, TRUE, FALSE, OK or ERR.  It does NOT define KEY_RESIZE
  * (the guards handle it; a mid-session resize is just not
  * auto-detected on ULTRIX). */
-#ifdef ULTRIX
-#include <cursesX.h>
+/* ============== THE I/O BACKEND SURFACE (io_curses.c) ============== */
+/* The ONE file that knows curses exists is io_curses.c (a sibling
+ * io_vms.c will implement the same surface on SMG for OpenVMS - the
+ * TextStar pattern).  The core NEVER includes curses.h and never
+ * sees a WINDOW, a chtype, an A_* attribute or a KEY_* code: the
+ * attributes and key codes below are OURS, the backend translates. */
 
-extern int beep (void);
-extern int curs_set (int);
-extern int delwin (WINDOW *);
-extern int endwin (void);
-extern int idlok (WINDOW *, int);
-extern int keypad (WINDOW *, int);
-extern int nodelay (WINDOW *, int);
-extern int mvwprintw (WINDOW *, int, int, ...);
-extern int noecho (void);
-extern int nonl (void);
-extern int overwrite (WINDOW *, WINDOW *);
-extern int raw (void);
-extern int touchwin (WINDOW *);
-extern int waddch (WINDOW *, chtype);
-extern int waddstr (WINDOW *, char *);
-extern int wattroff (WINDOW *, int);
-extern int wattron (WINDOW *, int);
-extern int wattrset (WINDOW *, int);
-extern int wclear (WINDOW *);
-extern int wclrtoeol (WINDOW *);
-extern int wdelch (WINDOW *);
-extern int wdeleteln (WINDOW *);
-extern int werase (WINDOW *);
-extern int winsertln (WINDOW *);
-extern int wmove (WINDOW *, int, int);
-extern int wrefresh (WINDOW *);
-extern int ungetch (int);
-/* THE ULTRIX INPUT SHIM (user report 2026-11-30): libcursesX defines
- * neither ungetch nor curs_set (the declarations above made the
- * COMPILER happy; the link reported them undefined).  screen.c
- * provides both under #ifdef ULTRIX: ungetch as an app-level
- * pushback ring with true stack semantics (the DEL-key scanner
- * pushes multi-byte sequences back LIFO), and the blocking reads
- * drain the ring first - getch is REDEFINED from cursesX's stdscr
- * macro to cs_ulx_getch at this single point, so no call site
- * changes.  curs_set is a no-op: the hardware cursor stays visible,
- * the 1982 terminal look. */
-extern int cs_ulx_getch (void);
-#undef getch
-#define getch() cs_ulx_getch()
-#else
-#include <curses.h>
-#endif
+extern int CS_COLS, CS_LINES;   /* the backend keeps them current */
+
+#define CS_ATTR_NORMAL  0
+#define CS_ATTR_REVERSE 1
+
+/* our key codes (0x101+ never collides with ASCII; the backend
+ * translates curses' KEY_* into these - the core's #ifdef KEY_*
+ * guards are gone) */
+#define CS_KEY_DOWN      0x101
+#define CS_KEY_UP        0x102
+#define CS_KEY_LEFT      0x103
+#define CS_KEY_RIGHT     0x104
+#define CS_KEY_ENTER     0x105
+#define CS_KEY_BACKSPACE 0x106
+#define CS_KEY_DC        0x107
+#define CS_KEY_RESIZE    0x108
+
+void cs_io_init(void);          /* terminal in, modes, cursor style */
+void cs_io_done(void);          /* endwin */
+void cs_io_move(int y, int x);
+void cs_io_putc_attr(int y, int x, int ch, int attr);   /* clipped */
+void cs_io_puts(int y, int x, const char *s);
+void cs_io_clr_eol(void);       /* at the cursor */
+void cs_io_clear(void);         /* the whole screen (the help pages) */
+void cs_io_refresh(void);
+void cs_io_nodelay(int on);     /* the persistent input mode */
+int  cs_io_read_key(void);      /* blocking, translated */
+int  cs_io_peek_key(void);      /* non-blocking; -1 = none */
+void cs_io_unread_key(int k);   /* push a TRANSLATED code back (LIFO) */
 
 
 #define CS_MAXROW 255          /* rows 1..255 */

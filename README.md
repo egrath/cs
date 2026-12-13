@@ -1358,10 +1358,9 @@ build: `make -f Makefile.mingw` (Windows, mingw-w64 + PDCurses,
 "Cross compiling with OpenWatcom on Macintosh for MS-DOS" below).
 ULTRIX builds from the same tree with the plain `make` there (the
 Makefile detects ULTRIX and switches to gcc with `-DULTRIX`, links
-`-lcursesX`, and `screen.c` provides the two functions `libcursesX`
-lacks: `ungetch` as an app-level pushback ring and a no-op
-`curs_set` — the hardware cursor stays visible, the 1982 terminal
-look).  Locally, `tests/ultrix_check.sh` compiles and LINKS the app
+`-lcursesX`, and `io_curses.c` — the one file that knows curses —
+provides the shim for `curs_set`, which libcursesX lacks; the
+hardware cursor stays visible, the 1982 terminal look).  Locally, `tests/ultrix_check.sh` compiles and LINKS the app
 under `-DULTRIX` against the stub `cursesX` in `tests/` — the link
 gate, since a compile-only check cannot see missing library symbols.
 
@@ -1752,4 +1751,5 @@ over-wide file refuses with `READ ERROR`, an over-budget one with
 | `src/print.c` | Print command, titles, segments, page breaks           |
 | `src/help.c`  | two help pages                                          |
 | `src/tests.c` | the `--test` battery + the example builders (`--genbf`/`--genfractal`) |
+| `src/io_curses.c` | THE I/O backend: the one file that knows curses exists (the `cs_io_` surface); `io_vms.c` (SMG) will implement the same names for OpenVMS |
 | `src/cs.c`    | key loop, entry engine, movement/scroll, main          |

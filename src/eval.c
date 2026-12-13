@@ -319,7 +319,7 @@ void cs_run_recalc_passes(int always_one)
             cs_msg("User interrupted execution");
             break;
         }
-        if (ch != ERR) ungetch(ch);     /* a non-ESC key stays queued */
+        if (ch >= 0) cs_io_unread_key(ch);     /* a non-ESC key stays queued */
     }
     cs_kb_nodelay_set(0);
     /* the executed pass count (at the cap exit the for-loop has

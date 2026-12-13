@@ -1398,7 +1398,7 @@ static void auto_cmd(void)
         buf[0] = '\0';
         k = 0;
         for (;;) {
-            int ch = getch();
+            int ch = cs_io_read_key();
                     if (cs_was_resize(ch)) continue;
             if (ch == 27) {
                 g_editstate = EDIT_IDLE;
@@ -1408,14 +1408,14 @@ static void auto_cmd(void)
                 cs_msg("Auto aborted");   /* paint after the repaint */
                 return;
             }
-            if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) break;
+            if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER) break;
             if (ch == ';') {
                 /* ';' is the command lead-in, never cell data
                  * (normal entry: main.c case ';' opens the menu) */
                 cs_command_menu();
                 continue;
             }
-            if (ch == KEY_BACKSPACE || ch == 8 || ch == 127) {
+            if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127) {
                 if (k > 0) buf[--k] = '\0';
             } else if (ch == 94) {
                 /* '^' TEXT/NUMERIC toggle (manual 6.4), as in normal entry */
@@ -1469,7 +1469,7 @@ static void quit_cmd(void)
 {
     int ch = cs_prompt_yn("verify Y/N - ");
     if (ch == 1) {
-        endwin();
+        cs_io_done();
         exit(0);
     }
     crepaint(CS_D_STATUS);

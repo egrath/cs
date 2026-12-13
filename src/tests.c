@@ -3906,7 +3906,7 @@ void cs_run_tests(void)
      * lock-aware S/2 vertical anchor, no scroll for in-window targets */
     {
         int f2 = 0;
-        COLS = 80;
+        CS_COLS = 80;
         lockCols = 0; lockRows = 0; extended = 0;
         for (i = 0; i < CS_MAXCOL; i++) { colw[i] = 10; colp[i] = 2; }
         /* vertical down: cursor rides 10 -> 11, window 1..10 -> 6..15 */

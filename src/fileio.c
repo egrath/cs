@@ -734,7 +734,7 @@ int cs_prompt_hidden(const char *pr, char *out, int max)
         char line[80];
         sprintf(line, "%s ", pr);
         cs_draw_prompt_text(line, dots);
-        ch = getch();
+        ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;
         if (cs_del_scan()) {           /* the DEL key (ESC [ 3 ~) on
                                         * the terminfo-poor systems */
@@ -743,10 +743,10 @@ int cs_prompt_hidden(const char *pr, char *out, int max)
             continue;
         }
         if (ch == 27) { cs_prompt_hide(); return -1; }
-        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) break;
-        if (ch == KEY_BACKSPACE || ch == 8 || ch == 127
-#ifdef KEY_DC
-            || ch == KEY_DC
+        if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER) break;
+        if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127
+#ifdef CS_KEY_DC
+            || ch == CS_KEY_DC
 #endif
            ) {
             if (n > 0) buf[--n] = '\0';

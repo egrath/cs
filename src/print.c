@@ -10,7 +10,7 @@ static void wait_space(void)
 {
     int ch;
     for (;;) {
-        ch = getch();
+        ch = cs_io_read_key();
         if (cs_was_resize(ch)) continue;
         if (ch == ' ' || ch == 27) break;
     }
@@ -240,11 +240,11 @@ gotcol:
                 if (ndig) { tmp[ndig] = '\0'; strcpy(shown, tmp); }
                 sprintf(line, "Form length : %s", shown);
                 cs_draw_prompt_text(line, "");
-                ch = getch();
+                ch = cs_io_read_key();
                 if (cs_was_resize(ch)) continue;
                 if (ch == 27) goto fail;
-                if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) break;
-                if (ch == KEY_BACKSPACE || ch == 8 || ch == 127) {
+                if (ch == '\n' || ch == '\r' || ch == CS_KEY_ENTER) break;
+                if (ch == CS_KEY_BACKSPACE || ch == 8 || ch == 127) {
                     if (ndig > 0) tmp[--ndig] = '\0';
                     continue;
                 }
@@ -297,7 +297,7 @@ gotcol:
     if (f != NULL && !delimited && strcmp(dest, "PRINTER") == 0) {
         int chx;
         cs_msg("Report printing...  Make sure printer and paper ready.");
-        chx = getch();
+        chx = cs_io_read_key();
         if (chx == 27) { cs_prompt_hide(); cs_draw(); return; }
         cs_prompt_hide();
         cs_draw();

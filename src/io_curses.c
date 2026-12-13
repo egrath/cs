@@ -1,0 +1,195 @@
+/* io_curses.c - CalcStar's I/O backend: curses.
+ *
+ * The ONE file in the codebase that knows curses exists.  It
+ * implements the terminal-independent cs_io_ surface declared in
+ * cs.h (terminal lifecycle, positioned output, attributes, the
+ * translated key codes, the pushback) on top of curses - ncurses on
+ * UNIX/macOS/Linux, PDCurses on DOS and Windows, DEC cursesX on
+ * ULTRIX.  A backend for a curses-less target is a sibling file
+ * (io_vms.c on OpenVMS/SMG) implementing the same cs_io_ surface;
+ * the Makefile picks one per target.  The core never includes
+ * curses.h and never sees a WINDOW, a chtype, a KEY_* code or an
+ * A_* attribute (the modularize/iobackend split, 2026-12-13; the
+ * TextStar pattern).
+ *
+ * The pushback: cs_io_unread_key stores TRANSLATED codes on an
+ * app-level ring with true LIFO semantics, and cs_io_read_key /
+ * cs_io_peek_key drain the ring FIRST - untranslated (a stored code
+ * is already in OUR key space; running it through the curses
+ * translation again would alias: curses KEY_DOWN == our
+ * CS_KEY_LEFT).  On ULTRIX this ring REPLACES ungetch entirely -
+ * libcursesX does not implement it (the 2026-11-30 report).
+ *
+ * The geometry: the backend keeps CS_COLS/CS_LINES current (at init
+ * and on every key read, which is where a resize surfaces). */
+
+#include "cs.h"
+#ifdef ULTRIX
+#include <cursesX.h>
+#else
+#include <curses.h>
+#endif
+
+#ifdef ULTRIX
+/* DEC's cursesX.h declares almost nothing: initscr/newwin/subwin/
+ * newpad, longname/erasechar/killchar, wgetch/newterm - plus macros.
+ * Everything else this backend calls is prototyped here - except
+ * curs_set, which cursesX does not IMPLEMENT either (the 2026-11-30
+ * link report): this file carries the documented no-op shim. */
+extern int beep (void);
+extern int delwin (WINDOW *);
+extern int endwin (void);
+extern int idlok (WINDOW *, int);
+extern int keypad (WINDOW *, int);
+extern int nodelay (WINDOW *, int);
+extern int noecho (void);
+extern int nonl (void);
+extern int overwrite (WINDOW *, WINDOW *);
+extern int raw (void);
+extern int touchwin (WINDOW *);
+extern int waddch (WINDOW *, chtype);
+extern int waddstr (WINDOW *, char *);
+extern int wattroff (WINDOW *, int);
+extern int wattron (WINDOW *, int);
+extern int wattrset (WINDOW *, int);
+extern int wclear (WINDOW *);
+extern int wclrtoeol (WINDOW *);
+extern int wdeleteln (WINDOW *);
+extern int werase (WINDOW *);
+extern int winsertln (WINDOW *);
+extern int wmove (WINDOW *, int, int);
+extern int wrefresh (WINDOW *);
+
+/* the documented no-op: DEC's curses has no cursor-visibility
+ * control - the hardware cursor stays visible (the 1982 look) */
+int curs_set(int vis)
+{
+    (void) vis;
+    return OK;
+}
+#endif
+
+int CS_COLS = 80, CS_LINES = 24;
+
+/* the input mode (the persistent nodelay state - the recalc driver
+ * brackets its loop with it; the peek restores it) */
+static int io_nodelay_on = 0;
+
+/* the pushback ring (translated codes, LIFO) */
+#define IO_RING 32
+static int io_ring[IO_RING];
+static int io_ring_n = 0;
+
+static int attr_map(int a)
+{
+    return (a == CS_ATTR_REVERSE) ? A_REVERSE : A_NORMAL;
+}
+
+static int key_map(int k)
+{
+    switch (k) {
+    case KEY_DOWN:      return CS_KEY_DOWN;
+    case KEY_UP:        return CS_KEY_UP;
+    case KEY_LEFT:      return CS_KEY_LEFT;
+    case KEY_RIGHT:     return CS_KEY_RIGHT;
+    case KEY_ENTER:     return CS_KEY_ENTER;
+#ifdef KEY_BACKSPACE
+    case KEY_BACKSPACE: return CS_KEY_BACKSPACE;
+#endif
+#ifdef KEY_DC
+    case KEY_DC:        return CS_KEY_DC;
+#endif
+#ifdef KEY_RESIZE
+    case KEY_RESIZE:    return CS_KEY_RESIZE;
+#endif
+    }
+    return k;           /* ASCII passes through untranslated */
+}
+
+void cs_io_init(void)
+{
+    initscr();
+    raw();
+    noecho();
+    nonl();
+    keypad(stdscr, TRUE);
+    if (curs_set(2) == ERR) curs_set(1); /* blink, else just visible */
+    CS_COLS = COLS;
+    CS_LINES = LINES;
+}
+
+void cs_io_done(void)
+{
+    endwin();
+}
+
+void cs_io_move(int y, int x)
+{
+    move(y, x);
+}
+
+void cs_io_putc_attr(int y, int x, int ch, int attr)
+{
+    if (y < 0 || y >= CS_LINES || x < 0 || x >= CS_COLS) return;
+    mvaddch(y, x, (chtype) (unsigned char) ch | attr_map(attr));
+}
+
+void cs_io_puts(int y, int x, const char *s)
+{
+    if (y < 0 || y >= CS_LINES) return;
+    if (x < 0 || x >= CS_COLS) return;
+    mvaddstr(y, x, (char *) s);
+}
+
+void cs_io_clr_eol(void)
+{
+    clrtoeol();
+}
+
+void cs_io_clear(void)
+{
+    clear();
+}
+
+void cs_io_refresh(void)
+{
+    refresh();
+}
+
+void cs_io_nodelay(int on)
+{
+    io_nodelay_on = on;
+    nodelay(stdscr, on);
+}
+
+/* blocking, translated; the ring drains first (untranslated) */
+int cs_io_read_key(void)
+{
+    int ch;
+    if (io_ring_n > 0) return io_ring[--io_ring_n];
+    ch = getch();
+    CS_COLS = COLS;
+    CS_LINES = LINES;
+    return key_map(ch);
+}
+
+/* non-blocking: the next queued key or -1; restores the wanted mode */
+int cs_io_peek_key(void)
+{
+    int ch;
+    if (io_ring_n > 0) return io_ring[--io_ring_n];
+    nodelay(stdscr, TRUE);
+    ch = getch();
+    nodelay(stdscr, io_nodelay_on);
+    CS_COLS = COLS;
+    CS_LINES = LINES;
+    if (ch == ERR) return -1;
+    return key_map(ch);
+}
+
+/* push a TRANSLATED code back (LIFO) */
+void cs_io_unread_key(int k)
+{
+    if (io_ring_n >= IO_RING) return;
+    io_ring[io_ring_n++] = k;
+}

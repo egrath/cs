@@ -2440,6 +2440,7 @@ Two user issues, one crash class and one misleading string:
 | `src/fileio.c` | CSD5 save/load/merge (version-in-the-magic, origin-anchored), CSV save/load, password dialogs, `cs_savename` |
 | `src/print.c` | reports to .TXT (typed name, or `.TXT` auto-extension), PRINTER = `CALCSTAR.PRN` spool, `>name` = `.DTA` records, display; page breaks |
 | `src/help.c` | help pages |
+| `src/io_curses.c` | THE I/O BACKEND — the one file that knows curses exists (the cs_io_ surface: terminal lifecycle, positioned output, attributes, the translated key codes, the pushback ring, nodelay); the ULTRIX cursesX shims live here. A sibling io_vms.c (SMG) implements the same surface for OpenVMS (the TextStar pattern) |
 | `src/cs.c` | key loop (arrows, `@` refs, errpend, the context-sensitive DEL), entry engine, movement/scroll, `;` menu dispatch, CLI arg load (CSD + CSV dispatch), main |
 
 Build trees and tools: `Makefile` (OUTDIR-parameterized; `make gcc`
@@ -2689,3 +2690,57 @@ CODE MOTION (no behavior change; the pins are byte-identical):
   ULTRIX stub link OK; idle gate MATCH; renderer selftest clean;
   maxres --test 2,572,288 (BELOW the 2,801,664 baseline — the
   split's layout, in range).
+
+## THE IO-BACKEND BATCH (user request, 2026-12-13, branch "iobackend")
+
+**THE OPENVMS PREPARATION** (the TextStar pattern, verified in
+~/tmp/ts/src): ALL curses/screen/keyboard functionality is
+concentrated into ONE file, `src/io_curses.c` — "the one file in
+the codebase that knows curses exists".  It implements the
+`cs_io_` surface declared in cs.h; the OpenVMS port gets
+`io_vms.c` implementing the SAME functions on SMG (not in this
+batch — nothing to build it against yet; TextStar's io_vms.c is
+the template).  The core NEVER includes curses.h and never sees a
+WINDOW, a chtype, an A_* attribute or a KEY_* code.
+
+- **THE SURFACE** (cs.h): CS_COLS/CS_LINES globals (the backend
+  keeps them current at init and on every key read — the TextStar
+  TS_COLS/TS_LINES pattern; the --test scroll pins write
+  CS_COLS directly); CS_ATTR_NORMAL/CS_ATTR_REVERSE; CS_KEY_DOWN/
+  UP/LEFT/RIGHT/ENTER/BACKSPACE/DC/RESIZE (0x101+ — never collides
+  with ASCII; the backend translates curses' KEY_* into these —
+  ALL the core's #ifdef KEY_* guards are GONE); cs_io_init/done/
+  move/putc_attr/puts/clr_eol/clear/refresh/nodelay/read_key
+  (blocking, translated)/peek_key (non-blocking, -1 = none)/
+  unread_key (a TRANSLATED code pushed back).
+- **THE PUSHBACK RING is the backend's own** (32 entries, LIFO,
+  inside io_curses.c): read/peek DRAIN IT FIRST and UNTRANSLATED —
+  a stored code is already in OUR key space, and re-running it
+  through the curses translation would ALIAS (curses KEY_DOWN
+  0402 == our CS_KEY_LEFT 0x103's neighbor!).  This kills the
+  ungetch dependency on EVERY platform (the ULTRIX ungetch shim
+  died with it — libcursesX's missing ungetch no longer matters;
+  only the curs_set no-op shim remains).
+- **THE getch MACRO GAME IS GONE**: the core never calls getch();
+  io_curses.c reads via wgetch(stdscr) directly (the ULTRIX
+  cs_ulx_getch drain-or-read lives inside the backend's read/peek).
+- **cs.h's single-point curses inclusion MOVED** into io_curses.c
+  (which includes <cursesX.h> under ULTRIX, <curses.h> elsewhere —
+  the include switch that already worked on the user's ULTRIX).
+- THE CONVERTED CALLERS: screen.c (the cput family = thin wrappers
+  over cs_io_putc_attr; the attr type is now int/CS_ATTR_*; the
+  input funnel cs_kb_nodelay_set/cs_getch_nodelay/cs_poll_escape/
+  cs_input_pending/cs_del_scan stays TERMINAL-INDEPENDENT, built
+  on the primitives; ERR is purged from the core — "no key" is
+  now < 0), cs.c (run_session's modes/cursor go into cs_io_init;
+  the main loop reads cs_io_read_key and switches on CS_KEY_*),
+  command.c/fileio.c/print.c (the prompt/pager loops), help.c
+  (cs_io_clear/cs_io_puts — the ULTRIX const-cast DIED with the
+  curses include), tests.c (the scroll pin sets CS_COLS).
+- THE MAKEFILES: all three carry io_curses.o; ultrix_check.sh
+  globs src/*.c (automatic).
+- VERIFIED: --test ALL PASS; idle gate MATCH (byte-identical);
+  renderer selftest clean; four compilers zero-warning; the ULTRIX
+  stub link OK; the bench in the diff-painted range; the pty
+  functional probe (the formula entry + ;W); the frame-identity
+  harness (the render path changed shape — the checkpoints decide).

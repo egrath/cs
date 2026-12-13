@@ -2896,3 +2896,25 @@ PREVIOUS BATCH (5 items, verified):
   byte-identical, the genprobes' examples BYTE-IDENTICAL, four
   compilers zero-warning, the ULTRIX link OK, idle gate MATCH,
   maxres 2,572,288 (below the baseline, in range).
+
+## THE IO-BACKEND BATCH (user request, 2026-12-13, branch "iobackend")
+- THE OPENVMS PREPARATION (the TextStar pattern): ALL curses code
+  lives in src/io_curses.c — the cs_io_ surface (cs.h): init/done/
+  move/putc_attr/puts/clr_eol/clear/refresh/nodelay/read_key/
+  peek_key/unread_key; CS_COLS/CS_LINES globals; CS_KEY_* (0x101+)
+  + CS_ATTR_* — the core NEVER sees curses (no curses.h include in
+  cs.h anymore, no WINDOW/chtype/A_*/KEY_*, all the #ifdef KEY_*
+  guards GONE, ERR purged from the core: "no key" = < 0).
+- THE PUSHBACK: the backend's own 32-entry LIFO ring; read/peek
+  drain it FIRST and UNTRANSLATED (re-translating a stored code
+  would ALIAS: curses KEY_DOWN 0402 vs our CS_KEY_LEFT 0x103!).
+  This killed the ungetch dependency on ALL platforms (the ULTRIX
+  ungetch shim died with it; only the curs_set no-op remains).
+- THE getch MACRO GAME IS GONE (the core never calls getch;
+  io_curses.c reads wgetch directly).  cs.h's single-point curses
+  inclusion MOVED into io_curses.c (<cursesX.h> under ULTRIX).
+- THE GATES: --test all pass; idle gate MATCH; the renderer
+  selftest clean; four compilers zero-warning; the ULTRIX link OK;
+  the bench in the diff-painted range (1119 B); the pty probe
+  (formula + ;W); the frame-identity harness decides (the render
+  path changed shape).
