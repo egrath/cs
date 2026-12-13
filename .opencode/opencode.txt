@@ -2978,3 +2978,25 @@ PREVIOUS BATCH (5 items, verified):
   on the VAX).  Also the user's link line listed HELP twice
   (MULDEF warning, harmless) — the corrected line in the header.
   buildno.h: one line, #define CS_BUILDNO <n>.
+
+## THE VMS BUILD AUTOMATION (user report, 2026-12-13, branch "vmsio")
+- THE MILESTONE: THE VMS BACKEND WORKED ON THE FIRST TRY (the
+  user's words: "It works on the first try") — creation/batching/
+  the key table/the raw-input sweep all resolved by a working
+  session; the peek's zero-second timeout stays the one open
+  checklist item (VMS_SMG_NO_TIMED_PEEK if it blocks).
+- THE BUILD: DESCRIP.MMS at the root (the TextStar template):
+  $ MMS -> [.build_vms]cs.EXE; 15 objects, explicit per-object
+  rules on cs.h (the parser family + val.h; cs.obj + the generated
+  buildno.h); TESTS.C COMPILES WITH /NOOPTIMIZE (the user's VAX
+  finding: the 4000-line run_tests chokes DEC C 6.4's optimizer —
+  the per-object rule carries the qualifier); cs.opt ships
+  (SYS$LIBRARY:SMGSHR.EXE/SHARE — the only way to name a shareable
+  image); tools/buildno.com creates [.src]buildno.h on demand
+  (guarded — a real file, so MMS's timestamps skip it afterwards);
+  the object list appears twice by design (DCL continuations vs
+  macro expansion); $ MMS CLEAN cleans.  The manual recipe stays
+  in io_vms.c's header (the no-MMS fallback).
+- ALSO: the MULDEF lesson from the first link (HELP twice in the
+  user's line) — the MMS's single written-out list prevents it.
+- THE LOCAL GATES stay green (vms_check link OK; --test; cc).

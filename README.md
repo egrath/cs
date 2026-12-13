@@ -1356,10 +1356,12 @@ Cross-compile targets, both zero-warning gates like the default
 build: `make -f Makefile.mingw` (Windows, mingw-w64 + PDCurses,
 `build.mingw/calcstar.exe`) and the OpenWatcom DOS build (see
 "Cross compiling with OpenWatcom on Macintosh for MS-DOS" below).
-OpenVMS builds by hand on the VAX with the same core sources plus
-`src/io_vms.c` (the SMG backend) INSTEAD of `io_curses.c` — the
-one-file backend swap is the TextStar pattern; the build recipe and
-the hardware-verify checklist live in `io_vms.c`'s header.
+OpenVMS builds with `$ MMS` (DESCRIP.MMS at the root): the same
+core sources plus `src/io_vms.c` (the SMG backend) INSTEAD of
+`io_curses.c` — the one-file backend swap is the TextStar pattern.
+`TESTS.C` compiles with `/NOOPTIMIZE` (too big for DEC C 6.4's
+optimizer).  The manual no-MMS recipe and the hardware-verify
+checklist live in `io_vms.c`'s header.
 
 ULTRIX builds from the same tree with the plain `make` there (the
 Makefile detects ULTRIX and switches to gcc with `-DULTRIX`, links
@@ -1757,5 +1759,5 @@ over-wide file refuses with `READ ERROR`, an over-budget one with
 | `src/help.c`  | two help pages                                          |
 | `src/tests.c` | the `--test` battery + the example builders (`--genbf`/`--genfractal`) |
 | `src/io_curses.c` | THE I/O backend: the one file that knows curses exists (the `cs_io_` surface) |
-| `src/io_vms.c` | THE OpenVMS backend (SMG): the same `cs_io_` names, hand-built on the VAX for now (`$ CC IO_VMS` + the core, `$ LINK` with a `.OPT` carrying `SYS$LIBRARY:SMGSHR.EXE/SHARE`; `tests/vms_check.sh` is the local stub-link gate) |
+| `src/io_vms.c` | THE OpenVMS backend (SMG): the same `cs_io_` names; built with `$ MMS` (DESCRIP.MMS at the root — TESTS.C with `/NOOPTIMIZE`, the optimizer cannot take the 4000-line test battery); `tests/vms_check.sh` is the local stub-link gate |
 | `src/cs.c`    | key loop, entry engine, movement/scroll, main          |

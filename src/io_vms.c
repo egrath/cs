@@ -85,28 +85,14 @@
  *     width - preserved byte-for-byte; the first TextStar attempt
  *     modified longwords 0 and 1 and the keys stayed eaten).
  *
- *     BUILD (DEC C 6.4, OpenVMS 5.5-2; no build file yet - by hand
- *     on the VAX, the user's rule 2026-12-13):
- *         $ CC IO_VMS
- *         $ CC CS, SCREEN, COMMAND, EVAL, FILEIO, PRINT, HELP, -
- *              CELLS, PARSER, FN_MATH, FN_STATS, FN_ENG, NUM, TESTS
- *         $ LINK CS,IO_VMS,SCREEN,COMMAND,EVAL,FILEIO,PRINT,HELP,-
- *             CELLS,PARSER,FN_MATH,FN_STATS,FN_ENG,NUM,TESTS,-
- *             CS.OPT/OPTIONS
- *     TESTS IS REQUIRED IN THE LINK (the first VAX link proved it
- *     the hard way): main() in CS references cs_run_tests
- *     (--test) and cs_bf_build/cs_fractal_build (--genbf/
- *     --genfractal), and all three live in TESTS.OBJ since the
- *     modularize batch.  A tests-free image needs main()'s test/
- *     gen dispatch guarded - the deferred TESTMODE bucket item.
- *     (First-pass link recipe MISSED TESTS and the first VAX link
- *     reported exactly those three undefined symbols.)
- *     buildno.h: the GENERATED header the core includes (the
- *     startup banner's build number) does not exist on the VAX -
- *     create it by hand next to the sources, one line:
- *         #define CS_BUILDNO <n>
- *     CS.OPT (tree root, one line) MUST carry the shareable image:
- *         SYS$LIBRARY:SMGSHR.EXE/SHARE
+ *     BUILD (DEC C 6.4, OpenVMS 5.5-2): DESCRIP.MMS at the tree
+ *     root - $ MMS builds [.build_vms]cs.EXE (the default);
+ *     TESTS.C compiles with /NOOPTIMIZE there (it is too big for
+ *     the optimizer - the first VAX pass's finding, the user's,
+ *     2026-12-13: the 4000-line run_tests chokes DEC C 6.4's
+ *     optimizer otherwise).  CS.OPT (tree root) carries the
+ *     shareable image; [.tools]buildno.com creates the generated
+ *     buildno.h on demand.  The manual fallback (no MMS):
  *     A shareable image CANNOT sit in the LINK input list itself:
  *     the linker parses it as an object module there and rejects it
  *     with illegal-record errors - the options file is the only way

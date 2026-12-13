@@ -2833,3 +2833,21 @@ fullscreen virtual display (no window set, no prompt overlay).
   before the flight; the genuine SMG behavior is the hardware pass.
 - THE CORE IS UNTOUCHED (purely additive) — the standing battery
   unaffected (re-ran: --test passes, cc zero-warning).
+- **THE FIRST VAX PASS: THE BACKEND WORKED ON THE FIRST TRY**
+  (the user, 2026-12-13) — creation/batching/the key table/the
+  raw-input sweep all implicitly resolved; the ONE open item
+  remains the peek's zero-second timeout (compile
+  VMS_SMG_NO_TIMED_PEEK if it blocks).
+- **THE BUILD IS AUTOMATED**: DESCRIP.MMS at the tree root (the
+  TextStar pattern) — $ MMS builds [.build_vms]cs.EXE (the
+  fifteen objects, explicit per-object rules on cs.h; the parser
+  family also on val.h; cs.obj on the generated buildno.h);
+  cs.opt (SYS$LIBRARY:SMGSHR.EXE/SHARE) ships beside it;
+  [.tools]buildno.com creates [.src]buildno.h on demand (guarded,
+  a valid placeholder — the real counter stays on the dev tree);
+  $ MMS CLEAN cleans.  **TESTS.C COMPILES WITH /NOOPTIMIZE**
+  (the user's VAX finding: the 4000-line run_tests chokes DEC C
+  6.4's optimizer otherwise) — the per-object rule carries the
+  qualifier.  The object list appears twice by design (the LINK's
+  DCL continuations cannot trust a macro expansion).  The manual
+  recipe stays in io_vms.c's header as the no-MMS fallback.
