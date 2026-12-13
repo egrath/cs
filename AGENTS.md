@@ -2759,6 +2759,12 @@ WINDOW, a chtype, an A_* attribute or a KEY_* code.
   io_curses.c.  The pty proves the arrows (down/right + the
   formula commit on the moved-to cell), the keypad DEL and the
   prompt-editor arrows.
+- **THE VAX VERDICT (the user, 2026-12-13: "way way snappier")** -
+  the scrolled keystroke was ~400 ms (the ~1540 SMG$PUT_CHARS per
+  paint), now near the in-window cost; the machine runs' repaint
+  pauses dropped 16x.  THE FRAME-IDENTITY HARNESS: 16/16
+  checkpoints IDENTICAL (the paint streams differ, the rendered
+  screens do not - exactly the contract).
 - VERIFIED: --test ALL PASS; idle gate MATCH (byte-identical);
   renderer selftest clean; four compilers zero-warning; the ULTRIX
   stub link OK; the bench in the diff-painted range; the pty

@@ -3005,3 +3005,14 @@ PREVIOUS BATCH (5 items, verified):
   OpenVMS is now a first-class target ($ MMS; DESCRIP.MMS + cs.opt
   + tools/buildno.com travel in the repo; the peek's zero-timeout
   remains the one open checklist item).
+- THE VAX VERDICT (2026-12-13: "way way snappier"): the string
+  primitive cut the scrolled repaint's SMG calls ~17x (~400 ms ->
+  near the in-window ~100 ms); the settle batching cut the machine
+  runs' repaint pauses 16x.  THE FRAME-IDENTITY HARNESS: 16/16
+  IDENTICAL (the screens identical, the call streams differ - the
+  exact contract).  -> the perf branch merged to master + pushed
+  (the seventh branch-rule batch).  The calibration data (the
+  VAX): the in-window move ~100 ms, the scrolled move ~400 ms,
+  --test ~6 min to the CHR pins (the transcendental section), the
+  million-pass pin = HOURS (not a hang); the SMG pasteboard +
+  the redirected SYS$OUTPUT = the wedge (fixed: SYS$COMMAND).
