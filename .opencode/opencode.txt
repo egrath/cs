@@ -2930,3 +2930,34 @@ PREVIOUS BATCH (5 items, verified):
   and expect none outside io_curses.c.  ALSO: cs_io_init ran twice
   (main + run_session) - one initscr only.  The user tested OK ->
   merged to master + pushed (the fifth branch-rule batch).
+
+## THE VMS BACKEND (user request, 2026-12-13, branch "vmsio")
+- src/io_vms.c: the cs_io_ surface on SMG — ONE fullscreen virtual
+  display (CalcStar is simpler than TextStar: no windows/overlay),
+  the TextStar-verified mechanics carried over: the raw-input
+  driver work (PASTHRU/NOTTSYNC/LIB$DISABLE_CTRL, longwords 1+2
+  only, applied AFTER SMG's init against the CURRENT state), the
+  Ctrl+Z EOF latch recovery (SMG_EOF_COND 0x00128402 measured;
+  kbd_eof deletes/recreates the keyboard), the batching, the TRM
+  key table (SMG$K_TRM_DELETE = 0x7F = the BACKWARD delete —
+  CS_KEY_DC never fires on VMS), the 32-entry ring, the timed peek
+  (+ VMS_SMG_NO_TIMED_PEEK — the ONE open hardware item).
+- THE CALL SHAPES: smg$create_virtual_display is (rows, cols, id) —
+  MIRROR TEXTSTAR'S EXACT CALLS (their file is hardware-verified;
+  do not "correct" argument orders from memory of the docs).  The
+  file ships its OWN prototypes (VMS_SMG_USE_DEC_HEADERS opts into
+  <smg$routines.h>); the LIB$M_CLI_* bits are guarded defines
+  (VMS_SMG_USE_LIBCLIDEF opts into <libclidef.h>).
+- NOT IN THE MAKEFILES (the user compiles by hand on the VAX
+  first; a build file later).  The build recipe + the checklist
+  live in the file header; README documents the build.
+- THE LOCAL GATE: tests/vms_check.sh (the stub compile + the FULL
+  LINK with io_vms.o instead of io_curses.o + tests/vms-stubs/'
+  smgstub.c — the stub set copied from TextStar's verified one).
+  GATE LESSONS: (a) the $-identifiers need -Wno-dollar-in-
+  identifier-extension on clang; (b) the gate LINKS the app — a
+  compile-only gate cannot see a missing global definition (the
+  TextStar lesson); (c) gcc-16 does not exist here (that was
+  TextStar's other machine) — cc (clang) does both passes.
+- THE CORE UNTOUCHED (purely additive; --test re-verified).  The
+  branch awaits the VAX build (the branch rule).

@@ -2440,7 +2440,8 @@ Two user issues, one crash class and one misleading string:
 | `src/fileio.c` | CSD5 save/load/merge (version-in-the-magic, origin-anchored), CSV save/load, password dialogs, `cs_savename` |
 | `src/print.c` | reports to .TXT (typed name, or `.TXT` auto-extension), PRINTER = `CALCSTAR.PRN` spool, `>name` = `.DTA` records, display; page breaks |
 | `src/help.c` | help pages |
-| `src/io_curses.c` | THE I/O BACKEND — the one file that knows curses exists (the cs_io_ surface: terminal lifecycle, positioned output, attributes, the translated key codes, the pushback ring, nodelay); the ULTRIX cursesX shims live here. A sibling io_vms.c (SMG) implements the same surface for OpenVMS (the TextStar pattern) |
+| `src/io_curses.c` | THE I/O BACKEND — the one file that knows curses exists (the cs_io_ surface: terminal lifecycle, positioned output, attributes, the translated key codes, the pushback ring, nodelay); the ULTRIX cursesX shims live here |
+| `src/io_vms.c` | THE OPENVMS BACKEND (branch vmsio; not in the makefiles yet — hand-compiled on the VAX): the SAME cs_io_ surface on SMG — one fullscreen virtual display, the pasteboard batching, the raw-input driver work (PASTHRU/NOTTSYNC/LIB$DISABLE_CTRL, TextStar-verified), the Ctrl+Z EOF latch recovery, the SMG$K_TRM key table |
 | `src/cs.c` | key loop (arrows, `@` refs, errpend, the context-sensitive DEL), entry engine, movement/scroll, `;` menu dispatch, CLI arg load (CSD + CSV dispatch), main |
 
 Build trees and tools: `Makefile` (OUTDIR-parameterized; `make gcc`
@@ -2764,3 +2765,57 @@ WINDOW, a chtype, an A_* attribute or a KEY_* code.
   functional probe (the formula entry + ;W).  THE USER TESTED THE
   BRANCH OK (2026-12-13: arrows fixed, "looks good") -> merged to
   master and pushed (the fifth batch through the branch rule).
+
+## THE VMS BACKEND (user request, 2026-12-13, branch "vmsio")
+
+`src/io_vms.c` implements the `cs_io_` surface on OpenVMS/SMG — the
+same function names as io_curses.c (the TextStar pattern; NOT in
+the makefiles: the user compiles it BY HAND on the VAX first, a
+build file comes later).  Adapted from the sister project's
+hardware-verified io_vms.c (OpenVMS 5.5-2 on VAX, DEC C 6.4, the
+passes of 2026-12-11/12); CalcStar's shape is simpler: ONE
+fullscreen virtual display (no window set, no prompt overlay).
+
+- THE CARRIED-OVER MECHANICS (all TextStar-verified): (1) the
+  raw-input driver work — TT2$M_PASTHRU + clear TT$M_TTSYNC +
+  LIB$DISABLE_CTRL for Ctrl+T/Y, the characteristics captured
+  BEFORE SMG touches the terminal and restored AFTER its teardown,
+  the raw settings applied AFTER SMG's own init against the CURRENT
+  state, only longwords 1 and 2 modified (longword 0 preserved
+  byte-for-byte — the first TextStar attempt modified 0 and 1 and
+  the keys stayed eaten); (2) the Ctrl+Z EOF latch recovery
+  (SMG_EOF_COND 0x00128402 measured — every later read fails until
+  the virtual keyboard is deleted and re-created; the read paths
+  deliver the literal Ctrl+Z byte = the ^Z scroll command);
+  (3) the pasteboard batching (begin at init, refresh = end +
+  re-place the cursor + begin, reads outside the batch, the flags
+  change only after successful calls); (4) the key table
+  (SMG$K_TRM_UP/DOWN/LEFT/RIGHT/ENTER -> CS_KEY_*; SMG$K_TRM_DELETE
+  = 0x7F = the BACKWARD delete passes through as 127 — the core's
+  backspace; CS_KEY_DC NEVER fires on VMS, the ;D E command
+  remains); (5) the pushback ring (32 entries, the same semantics
+  as io_curses.c); (6) the timed peek (zero-second timeout) with
+  the VMS_SMG_NO_TIMED_PEEK compile-time fallback — the ONE still-
+  open hardware-verify item (carried from TextStar's checklist).
+- THE CURSOR: tracked from cs_io_move, placed by cs_io_refresh
+  (SMG$SET_CURSOR_ABS after the batch ends); NO curs_set analog
+  (the hardware cursor always visible — the 1982 look).
+- THE DECLARATIONS: the file ships its OWN SMG/system prototypes
+  (the documented argument lists; the optional-argument convention:
+  a literal 0 supplies an omitted INTERMEDIATE argument, the callee
+  sees the supplied count) + the guarded LIB$M_CLI_* fallback
+  defines (VMS_SMG_USE_LIBCLIDEF opts into the real header);
+  VMS_SMG_USE_DEC_HEADERS opts into <smg$routines.h> when the
+  install provides it.
+- THE BUILD RECIPE (the file header; by hand on the VAX): $ CC the
+  core sources + IO_VMS, then $ LINK with a CS.OPT/OPTIONS carrying
+  SYS$LIBRARY:SMGSHR.EXE/SHARE — a shareable image CANNOT sit in
+  the LINK input list (TextStar-verified); smgtrm.h does not exist
+  on the install (smgdef.h carries the TRM codes).
+- THE LOCAL GATE: tests/vms_check.sh — the stub compile + the FULL
+  LINK with io_vms.o INSTEAD of io_curses.o + the no-op SMG library
+  (tests/vms-stubs: the DEC-shaped stub headers copied from
+  TextStar's verified set) — every cs_io_ symbol proven to resolve
+  before the flight; the genuine SMG behavior is the hardware pass.
+- THE CORE IS UNTOUCHED (purely additive) — the standing battery
+  unaffected (re-ran: --test passes, cc zero-warning).
