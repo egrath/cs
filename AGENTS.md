@@ -2739,8 +2739,28 @@ WINDOW, a chtype, an A_* attribute or a KEY_* code.
   curses include), tests.c (the scroll pin sets CS_COLS).
 - THE MAKEFILES: all three carry io_curses.o; ultrix_check.sh
   globs src/*.c (automatic).
+- **THE ARROW-KEY REGRESSION (the batch's own bug, found by the
+  user's manual test)**: the conversion of the multi-case KEY_*
+  blocks was done by targeted text replacement that MISSED cs.c's
+  arrow block (its real formatting had one body per case) - and
+  with cs.h no longer defining KEY_UP, the `#ifdef KEY_UP` evaluated
+  FALSE: the preprocessor SILENTLY DELETED the arrow keys (and the
+  keypad DEL; also screen.c's prompt-editor arrows/DEL).  Zero
+  warnings - #ifdef-false is invisible to the compiler.  FIXED
+  (commit b7e0c03): the CS_KEY_* constants are ALWAYS defined by
+  design - the guards are deleted, not conditioned; the vestigial
+  #ifdef CS_KEY_* guards in fileio.c/screen.c dropped; io_curses.c
+  keeps its own KEY_* probes (the one legitimate place).  ALSO:
+  cs_io_init ran TWICE (main + run_session) - the duplicate
+  initscr removed.  THE LESSON: converting #ifdef guards by text
+  replacement is unverifiable by the compiler - after a guard
+  removal, grep '#ifdef KEY_' in the core and expect NONE outside
+  io_curses.c.  The pty proves the arrows (down/right + the
+  formula commit on the moved-to cell), the keypad DEL and the
+  prompt-editor arrows.
 - VERIFIED: --test ALL PASS; idle gate MATCH (byte-identical);
   renderer selftest clean; four compilers zero-warning; the ULTRIX
   stub link OK; the bench in the diff-painted range; the pty
-  functional probe (the formula entry + ;W); the frame-identity
-  harness (the render path changed shape — the checkpoints decide).
+  functional probe (the formula entry + ;W).  THE USER TESTED THE
+  BRANCH OK (2026-12-13: arrows fixed, "looks good") -> merged to
+  master and pushed (the fifth batch through the branch rule).

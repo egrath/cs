@@ -2918,3 +2918,15 @@ PREVIOUS BATCH (5 items, verified):
   the bench in the diff-painted range (1119 B); the pty probe
   (formula + ;W); the frame-identity harness decides (the render
   path changed shape).
+- THE ARROW-KEY REGRESSION (the io-backend batch's own bug, the
+  user's manual find): the conversion MISSED cs.c's multi-case
+  arrow block (the targeted replace assumed a shape the code did
+  not have) and the #ifdef KEY_UP / KEY_DC guards then evaluated
+  FALSE (cs.h no longer defines the KEY_* names) - the preprocessor
+  SILENTLY deleted the arrows + the keypad DEL + the prompt-editor
+  arrows/DEL.  Zero warnings.  FIX (b7e0c03): the CS_KEY_* constants
+  are always defined - DELETE the guards (and the vestigial
+  #ifdef CS_KEY_* ones); grep '#ifdef KEY_' after any guard removal
+  and expect none outside io_curses.c.  ALSO: cs_io_init ran twice
+  (main + run_session) - one initscr only.  The user tested OK ->
+  merged to master + pushed (the fifth branch-rule batch).
