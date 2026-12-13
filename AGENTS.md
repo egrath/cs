@@ -2862,3 +2862,41 @@ fullscreen virtual display (no window set, no prompt overlay).
   through the branch rule).  OpenVMS is now a first-class target:
   the tree builds on VAX/VMS 5.5-2 with $ MMS, on DOS, Windows,
   ULTRIX, and the macOS/Linux family.
+
+## THE ENGINE-OPTIMIZATION PROPOSALS: REVIEWED AND DECLINED (the
+## user's standing decision, 2026-12-13)
+
+An external code review proposed core-engine optimizations; all were
+**ANALYZED AND DECLINED — a standing user decision: the risk to the
+proven engine outweighs the remaining performance headroom.** Do not
+re-propose these without the user's explicit re-opening:
+
+1. **mag_add/mag_sub window tightening** (early exit + digit_at
+   hoisting + the div→branch carry): mathematically exact (the
+   skipped positions are provably zero; the guard floor
+   max(min(alow,blow), hi-(CSN_DIGS+1)) preserves the truncation
+   semantics), but it is index surgery on the engine's most
+   fundamental functions — the class where the historical baseExp
+   bugs lived.
+2. **csn_div**: the exact-division early exit (same surgery class),
+   the small-integer divisor specialization (NEW engine code), the
+   quotient-digit estimation (a rewrite of division's heart).
+3. **csn_pow's native bit extraction**: the LOWEST-risk item (the
+   bits are identical by construction — the same integer, the same
+   MSB-first chain — and 3.3 KB of Csn bits[64] stack collapses;
+   the review was right that csn_int_val's native long is already
+   available) — declined anyway as engine-adjacent surgery; the
+   user weighed the equivalence-pin mitigation and still chose the
+   proven state.
+4. **The transcendental algorithm changes** (atanh's q=z² precompute
+   et al.): NOT an optimization but a RE-BASELINE — the review's own
+   caveat ("intermediate truncation would change") means the pinned
+   exact strings change; declined outright.
+
+THE CONTEXT THAT SETTLED IT: the VAX's interactive performance was
+fixed at the I/O LAYER (the io-backend batch: the string paint
+primitive, the settle repaint batching — the user's verdict "way way
+snappier"); the engine's cost shows only in heavy ;R formulas, which
+the user accepted as the engine's honest price. THE PROOF STANDING:
+900+ exact-string pins + tests/precision_ref.c — untouched and
+unthreatened.

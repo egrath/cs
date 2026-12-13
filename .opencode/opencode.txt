@@ -3016,3 +3016,19 @@ PREVIOUS BATCH (5 items, verified):
   --test ~6 min to the CHR pins (the transcendental section), the
   million-pass pin = HOURS (not a hang); the SMG pasteboard +
   the redirected SYS$OUTPUT = the wedge (fixed: SYS$COMMAND).
+
+## THE ENGINE OPTIMIZATIONS: DECLINED (the user's standing decision,
+## 2026-12-13)
+- An external review proposed: mag_add/mag_sub window tightening
+  (+ digit_at hoisting, the div->branch carry), csn_div's early
+  exit / small-int divisor / digit estimation, csn_pow's native
+  bit extraction (the LOWEST-risk item: identical bits by
+  construction, 3.3 KB stack back), the transcendental changes
+  (atanh q=z2 et al. — a RE-BASELINE: the truncation sequence
+  changes, the pinned strings change).
+- ALL DECLINED — the user's standing decision: the risk to the
+  proven engine (the baseExp-bug history!) outweighs the headroom;
+  the VAX is snappy since the I/O batch. DO NOT RE-PROPOSE without
+  the user's explicit re-opening. The analysis details live in
+  AGENTS.md's record (the window formula, the equivalence argument,
+  the re-baseline distinction).
