@@ -3126,3 +3126,7 @@ PREVIOUS BATCH (5 items, verified):
   audit run_branch/branch_end/exec_set_stmt error paths' val_free
   chains; a milestone build if ambiguous; the fix + the pin.
   (--test on the Amiga = hours; the million-pass pin is not a hang.)
+- THE ESC FIX VERIFIED ON THE AMIGA (2026-12-17: "works") -> the
+  escfix branch merged to master + pushed (the eighth branch-rule
+  batch).  The trace instrument stays (make -f Makefile.amiga
+  trace); the --test AN_BadFreeAddr alert remains the one open item.

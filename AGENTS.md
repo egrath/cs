@@ -3012,6 +3012,11 @@ repaints its own regions).
   io_curses.c's ULTRIX path avoids mvaddnstr (cursesX's ancient
   function set may lack it — the per-char fallback; the stub gate
   caught it); idle gate MATCH.
+- **THE ESC FIX VERIFIED ON THE AMIGA** (the user, 2026-12-17:
+  "works") -> the escfix branch merged to master and pushed (the
+  eighth batch through the branch rule).  The trace instrument
+  stays available (make -f Makefile.amiga trace); the --test
+  AN_BadFreeAddr alert remains the one open item.
 - **THE HARDWARE VERDICT (the user, 2026-12-17): the Amiga port
   WORKS** — the screen, the ink, the input cursor, the keys, the
   menus (the two-ESC prefix), the repaint dial, the self-setting
