@@ -584,6 +584,13 @@ int cs_io_peek_key(void)
 #endif
 }
 
+/* the last mouse click's cell (never set on this backend) */
+void cs_io_last_click(int *row, int *col)
+{
+    *row = -1;
+    *col = -1;
+}
+
 /* push a TRANSLATED code back (LIFO); a full ring drops the key
  * (the callers never push more than three) */
 void cs_io_unread_key(int k)

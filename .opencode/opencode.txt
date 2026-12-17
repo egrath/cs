@@ -3130,3 +3130,10 @@ PREVIOUS BATCH (5 items, verified):
   escfix branch merged to master + pushed (the eighth branch-rule
   batch).  The trace instrument stays (make -f Makefile.amiga
   trace); the --test AN_BadFreeAddr alert remains the one open item.
+- THE MOUSE-CLICK PINS (+16): the inverse-layout battery (the menu
+  block/margin ignored, the width walk incl. a 45-wide column, the
+  gap-left rule, the scrolled+locked windows, the frozen re-anchor
+  interaction).  PIN LESSONS: the scroll pins' window state LEAKS
+  (reset winRow/winCol/curRow/curCol per block!); the spans are
+  [x, x+w+1) with the gap left; cs_click_nav computes the layout
+  itself (headless never painted — line_rows was 0!).

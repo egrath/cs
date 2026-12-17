@@ -39,6 +39,9 @@ extern int CS_COLS, CS_LINES;   /* the backend keeps them current */
 #define CS_KEY_BACKSPACE 0x106
 #define CS_KEY_DC        0x107
 #define CS_KEY_RESIZE    0x108
+#define CS_KEY_CLICK     0x109   /* the Amiga's mouse click (a left
+                                 * button down); the click's CELL
+                                 * coordinates ride cs_io_last_click */
 
 void cs_io_init(void);          /* terminal in, modes, cursor style */
 void cs_io_done(void);          /* endwin */
@@ -56,6 +59,7 @@ int  cs_io_scan_esc(void);      /* 1 = an ESC was queued anywhere
                                  * (consumed, with the keys before
                                  * it); 0 = none, the queue untouched */
 void cs_io_unread_key(int k);   /* push a TRANSLATED code back (LIFO) */
+void cs_io_last_click(int *row, int *col);   /* the CS_KEY_CLICK cell */
 
 
 #define CS_MAXROW 255          /* rows 1..255 */
@@ -297,6 +301,7 @@ void   cs_lock_cmd(void);
 void   cs_scroll_h(void);
 void   cs_scroll_v(void);
 void   cs_toggle_celltype(void);
+void   cs_click_nav(int srow, int scol);   /* the Amiga mouse click */
 void   cs_lock_changed(int oldRows, int oldCols); /* the lock-change
                         window bookkeeping (save/restore + visibility) */
 void   cs_goto_cmd(void);

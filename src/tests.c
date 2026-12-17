@@ -4027,6 +4027,69 @@ void cs_run_tests(void)
         fails += f2;
     }
 
+    /* THE MOUSE-CLICK NAVIGATION (the Amiga's CS_KEY_CLICK):
+     * cs_click_nav is the INVERSE of the layout - the screen cell
+     * -> the sheet cell, with the live widths, the locks and the
+     * scroll state.  Headless-safe: pure math. */
+    {
+        int f2 = 0;
+        cs_clear_all();
+        for (i = 0; i < CS_MAXCOL; i++) { colw[i] = 10; colp[i] = 2; }
+        lockCols = 0; lockRows = 0; extended = 0;
+        winRow = 0; winCol = 0; curRow = 0; curCol = 0;
+        cs_click_nav(2, 30);
+        f2 += scrck(curRow == 0 && curCol == 0, "click: the menu block ignored");
+        cs_click_nav(10, 2);
+        f2 += scrck(curRow == 0 && curCol == 0, "click: the label margin ignored");
+        cs_click_nav(7, 5);
+        f2 += scrck(curRow == 0 && curCol == 0, "click: A1");
+        cs_click_nav(9, 27);
+        f2 += scrck(curRow == 2 && curCol == 2, "click: C3 (the widths walk)");
+        cs_click_nav(9, 30);
+        f2 += scrck(curRow == 2 && curCol == 2, "click: C3 again (inside)");
+        /* a click on a separator gap belongs to the left column */
+        cs_click_nav(9, 5 + 1 * 11 + 10);
+        f2 += scrck(curRow == 2 && curCol == 1, "click: the gap = the left column");
+        /* a WIDE column: E at 45 - the clicks on either side
+         * (the screen widens: E must be fully visible to render) */
+        colw[4] = 45;
+        CS_COLS = 120;
+        cs_click_nav(9, 5 + 4 * 11);
+        f2 += scrck(curCol == 4, "click: the wide column's left edge");
+        cs_click_nav(9, 5 + 4 * 11 + 40);
+        f2 += scrck(curCol == 4, "click: deep in the wide column");
+        cs_click_nav(9, 5 + 4 * 11 + 45);
+        f2 += scrck(curCol == 4, "click: the wide column's gap = E");
+        cs_click_nav(9, 5 + 4 * 11 + 46);
+        f2 += scrck(curCol == 5, "click: past the wide column -> F");
+        colw[4] = 10;
+        CS_COLS = 80;
+        /* SCROLLED + LOCKED: the frozen rows/cols + the window.
+         * THE SCROLLED CLICKS FIRST: a frozen-cell click RE-ANCHORS
+         * the window home (the 1981 rule!) - the scrolled pins must
+         * run against the scrolled window they set up. */
+        lockRows = 2; lockCols = 2;
+        winRow = 10; winCol = 5;
+        cs_click_nav(10, 27);
+        f2 += scrck(curCol == 5, "click: the window's first column (F)");
+        cs_click_nav(10, 38);
+        f2 += scrck(curCol == 6, "click: the second window column (G)");
+        f2 += scrck(curRow == 11, "click: the scrolled row (12)");
+        /* the frozen clicks (each RE-ANCHORS the window home) */
+        cs_click_nav(7, 5);
+        f2 += scrck(curRow == 0 && curCol == 0, "click: the frozen A1");
+        cs_click_nav(8, 16);
+        f2 += scrck(curRow == 1 && curCol == 1, "click: the frozen B2");
+        /* the window is HOME now: the click at x=27 is the frozen
+         * B's gap -> B (the left-column rule at the home anchor) */
+        cs_click_nav(10, 27);
+        f2 += scrck(curCol == 2 && curRow == 3,
+                    "click: the home window's first free column (C)");
+        lockRows = 0; lockCols = 0;
+        cs_clear_all();
+        fails += f2;
+    }
+
     /* coordinate parsing accepts either case (Goto/TAB/copy fields;
      * stored coordinates stay uppercase via the parser's normalizer) */
     {

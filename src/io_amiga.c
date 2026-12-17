@@ -144,6 +144,13 @@ static int fifo[32];
 static int fifo_n, fifo_head;
 static int pushed[8];
 static int npush = 0;
+/* THE MOUSE CLICK (the user's navigation request, 2026-12-17): a
+ * LEFT button down at MouseX/MouseY converts to CELL coordinates
+ * (the topaz metrics) and queues the CS_KEY_CLICK pseudo-key; the
+ * core's cs_click_nav reads the cell via cs_io_last_click and
+ * places the sheet cursor there (the width-aware inverse of its
+ * own layout).  The right button stays the menu strip. */
+static int click_row = -1, click_col = -1;
 
 /* THE SCREEN-BAR MENUS (the classic Intuition strip, the user's
  * spec 2026-12-17): the picked item INJECTS its key sequence into
@@ -505,7 +512,8 @@ void cs_io_init(void)
     nw.Height = the_screen->Height - (the_screen->BarHeight + 1);
     nw.DetailPen = -1;
     nw.BlockPen = -1;
-    nw.IDCMPFlags = IDCMP_RAWKEY | IDCMP_MENUPICK;
+    nw.IDCMPFlags = IDCMP_RAWKEY | IDCMP_MENUPICK
+        | IDCMP_MOUSEBUTTONS;
     nw.Flags = BORDERLESS | SMART_REFRESH | NOCAREREFRESH | ACTIVATE;
     nw.FirstGadget = NULL;
     nw.CheckMark = NULL;
@@ -740,6 +748,23 @@ static void the_pump (int block)
                 }
                 continue;
             }
+            if (im->Class == IDCMP_MOUSEBUTTONS)
+            {
+                int code = im->Code;
+                ReplyMsg ((struct Message *) im);
+                /* the LEFT button DOWN only (SELECTDOWN); the up
+                 * events and the menu button are discarded */
+                if ((code & IECODE_UP_PREFIX) == 0
+                    && (code & 0x7F) == IECODE_LBUTTON)
+                {
+                    click_row = im->MouseY / the_font->tf_YSize;
+                    click_col = im->MouseX / the_font->tf_XSize;
+                    if (click_row >= CS_LINES) click_row = CS_LINES - 1;
+                    if (click_col >= CS_COLS) click_col = CS_COLS - 1;
+                    fifo_push (CS_KEY_CLICK);
+                }
+                continue;
+            }
             if (im->Class != IDCMP_RAWKEY
                 || (im->Code & IECODE_UP_PREFIX))
             {
@@ -863,6 +888,14 @@ int cs_io_peek_key(void)
     fifo_n--;
     TRC("peek: %d (fifo_n=%d)\n", k, fifo_n);
     return k;
+}
+
+/* the last click's CELL coordinates (the CS_KEY_CLICK pseudo-key's
+ * payload; the main loop's CS_KEY_CLICK case reads them) */
+void cs_io_last_click(int *row, int *col)
+{
+    *row = click_row;
+    *col = click_col;
 }
 
 /* push a TRANSLATED code back (LIFO, on top of the fifo) */

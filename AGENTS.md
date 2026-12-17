@@ -3005,6 +3005,19 @@ repaints its own regions).
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV
   round trip on an AmigaDOS volume, THE MENU PICKS (every item).
+- **THE MOUSE-CLICK NAVIGATION PINS (+16 in --test, headless pure
+  math)**: cs_click_nav's inverse-layout battery — the menu block
+  and the label margin ignored, A1, C3 (the widths walk), the
+  inside-C3, the gap = the left column, the wide column's left
+  edge/deep/gap/past (a 45-wide column at a 120-wide screen), the
+  scrolled+locked window's first/second column and row, the frozen
+  A1/B2 (each RE-ANCHORS the window home — the pin order lesson:
+  the scrolled pins run BEFORE the frozen ones), the home
+  window's first free column.  THE PIN-WRITING LESSONS: the scroll
+  pins' window state LEAKS into later blocks (reset winRow/winCol/
+  curRow/curCol per block!); the span arithmetic [x, x+w+1) with
+  the gap belonging left; cs_click_nav computes the layout itself
+  (headless never painted).
 - VERIFIED: the cross build + link clean on this machine
   (build.amiga/cs, 338 KB); --test all pass; the four compilers
   zero-warning; both stub gates (ULTRIX + VMS) green — the ULTRIX

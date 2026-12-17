@@ -645,6 +645,57 @@ void cs_touch_move(int owinCol, int owinRow)
         cs_touch(CS_D_CURSOR | CS_D_STATUS);
 }
 
+/* THE MOUSE CLICK NAVIGATION (the Amiga backend's CS_KEY_CLICK,
+ * 2026-12-17): place the sheet cursor at a CLICKED VISIBLE cell.
+ * srow/scol are SCREEN cell coordinates (the backend converted the
+ * pixels); this is the INVERSE of the layout this file owns
+ * (row_line/cell_x with the LIVE colw widths — the user's ;F W
+ * changes are inherently obeyed; the click can never disagree with
+ * what is on screen).  The menu block and the row-label margin are
+ * not clickable; the blank strip right of the last fully-visible
+ * column clamps to that column; the gaps between cells belong to
+ * the left column.  The placement re-anchors with the Goto rules
+ * (a click is always in-window, so normally no scroll fires). */
+void cs_click_nav(int srow, int scol)
+{
+    int c, r, x, fc, fr;
+    int oc = winCol, orow = winRow;
+
+    cs_compute_layout();                /* the inverse needs the CURRENT
+                                        * layout (headless: never painted) */
+    if (srow < line_rows) return;       /* the menu block */
+    if (scol < 5) return;               /* the row-label margin */
+    {
+        int d = srow - line_rows;
+        if (d < lockRows) r = d;
+        else {
+            fr = (winRow >= lockRows) ? winRow : lockRows;
+            r = fr + (d - lockRows);
+            if (r >= CS_MAXROW) r = CS_MAXROW - 1;
+        }
+    }
+    fc = (winCol >= lockCols) ? winCol : lockCols;
+    x = 5;
+    for (c = 0; c < CS_MAXCOL; c++)
+    {
+        if (c >= lockCols && c < fc) continue;
+        if (x + colw[c] > CS_COLS)      /* not fully visible: the last
+                                         * drawn column is the clamp */
+        {
+            c--;
+            if (c < 0) return;
+            break;
+        }
+        if (scol < x + colw[c] + 1) break;   /* the gap belongs left */
+        x += colw[c] + 1;
+    }
+    if (c >= CS_MAXCOL) c = CS_MAXCOL - 1;
+    curRow = r;
+    curCol = c;
+    cs_stay_visible();
+    cs_touch_move(oc, orow);
+}
+
 static void paint_menu(void)
 {
     draw_menu();

@@ -416,6 +416,16 @@ void run_session(void)
             step_cursor(-1, 0); break;
         case CS_KEY_RIGHT:
             step_cursor(1, 0); break;
+        case CS_KEY_CLICK:             /* the Amiga's mouse: the clicked
+                                        * VISIBLE cell becomes the cursor
+                                        * (the backend's coordinates; the
+                                        * width-aware inverse in screen.c) */
+            {
+                int mr, mc;
+                cs_io_last_click(&mr, &mc);
+                cs_click_nav(mr, mc);
+            }
+            break;
         case 26:                       /* ^Z col A next row (L-R mode)
                                           or row A next col (T-B mode) */
             if (dirTB) {

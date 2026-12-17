@@ -209,6 +209,13 @@ int cs_io_peek_key(void)
     return key_map(ch);
 }
 
+/* the last mouse click's cell (never set on this backend) */
+void cs_io_last_click(int *row, int *col)
+{
+    *row = -1;
+    *col = -1;
+}
+
 /* push a TRANSLATED code back (LIFO) */
 void cs_io_unread_key(int k)
 {
