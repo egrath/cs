@@ -3109,3 +3109,20 @@ PREVIOUS BATCH (5 items, verified):
   context at the main screen and ESC at idle is a no-op — the
   uniform prefix, no context tracking (TextStar's context-awareness
   existed only because their prefix key was live in main).
+- THE AMIGA HARDWARE VERDICT (2026-12-17): WORKS — the screen/ink/
+  cursor/keys/menus/dial/stack all verified; merged to master +
+  pushed (the seventh branch-rule batch).  The ESC non-interrupt
+  was the emulator's non-US keymap (not ours); the trace instrument
+  (make -f Makefile.amiga trace) stays for future hardware hunts.
+- **OPEN (the next session): the --test ALERT ON THE AMIGA** —
+  recoverable 0100 000F = AN_BadFreeAddr (FreeMem on a non-header
+  address; decoded from the NDK's exec/alerts.h), first after the
+  "ok SET(A11,\rtest)" pin, NOTHING printed after, repeated alerts
+  then a hang.  THE CLASS: free() of an uninitialized pointer
+  that's usually NULL on the dev builds, garbage under vbcc -O4
+  (the P.dry-incident class!).  THE REGION: tests.c right after
+  the \rtest pin — the unselected-branch pin (its clear + eval),
+  the two Error-7 pins, the Error-4 pin, the countdown.  NEXT:
+  audit run_branch/branch_end/exec_set_stmt error paths' val_free
+  chains; a milestone build if ambiguous; the fix + the pin.
+  (--test on the Amiga = hours; the million-pass pin is not a hang.)

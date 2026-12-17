@@ -3012,3 +3012,25 @@ repaints its own regions).
   io_curses.c's ULTRIX path avoids mvaddnstr (cursesX's ancient
   function set may lack it — the per-char fallback; the stub gate
   caught it); idle gate MATCH.
+- **THE HARDWARE VERDICT (the user, 2026-12-17): the Amiga port
+  WORKS** — the screen, the ink, the input cursor, the keys, the
+  menus (the two-ESC prefix), the repaint dial, the self-setting
+  stack — all verified on the A1200-class hardware; merged to
+  master and pushed (the seventh batch through the branch rule).
+- **OPEN: THE --test ALERT ON THE AMIGA** (the user's report,
+  2026-12-17; the investigation deferred to the next session): a
+  RECOVERABLE alert 0100 000F = **AN_BadFreeAddr** (FreeMem on an
+  address that is not a valid allocation header — decoded from the
+  NDK's exec/alerts.h) during --test, first seen right after the
+  "ok SET(A11,\"\rtest\")" pin with NOTHING printed after; the
+  repeated alerts then a hang.  THE CLASS: a free() of an
+  uninitialized pointer that is usually NULL on the dev builds
+  (silent everywhere) and garbage under vbcc -O4 — the historical
+  uninitialized-stack class (the P.dry incident).  THE LOCALIZED
+  REGION: tests.c's pins right after the \rtest pin — the
+  unselected-branch pin (its cs_clear_all + the eval), the two
+  Error-7 pins, the Error-4 pin, the countdown machine.  THE PLAN
+  FOR NEXT TIME: audit run_branch/branch_end/exec_set_stmt's error
+  paths' val_free chains; if ambiguous, a milestone build; the fix
+  + a regression pin.  --test on the Amiga is otherwise a
+  multi-HOUR benchmark (the million-pass pin) — not a hang.
