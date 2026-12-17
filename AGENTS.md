@@ -2992,7 +2992,15 @@ repaints its own regions).
   g #); Misc: Insert (;i)/Cursor Position (@)/Data Toggle (^)/
   Cancel (ESC).  The window carries IDCMP_MENUPICK; SetMenuStrip
   at init, ClearMenuStrip before the close; the pump's MENUPICK
-  branch queues the keys.  No core change.
+  branch queues the keys.  **THE TWO-ESC PREFIX**: a pick first
+  ESCAPES whatever context is open, then runs — one ESC is not
+  enough on the HELP (page 1 -> page 2); two ESCs land EVERY
+  context at the main screen (page 2 -> main, page 1 -> main, an
+  entry cleared, a prompt cancelled, errpend cleared, idle idle, a
+  run interrupted) — and ESC at idle is a no-op, so the uniform
+  prefix is correct everywhere (TextStar needed context-awareness
+  only because their prefix key was a live command in main; ours
+  never is).  No core change.
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV

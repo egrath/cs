@@ -708,10 +708,18 @@ static void the_pump (int block)
                 /* THE MENU INJECTION: the picked item queues its
                  * key sequence - the core processes them exactly
                  * as if typed (the user's rule: "just as if the
-                 * user typed in the corresponding keys").  No
-                 * escape prefix: CalcStar's injected ESC is the
-                 * correct cancel at EVERY context (harmless idle,
-                 * aborts an open prompt). */
+                 * user typed in the corresponding keys").
+                 * THE TWO-ESC PREFIX (the user's addition): a menu
+                 * pick must first ESCAPE whatever context is open,
+                 * THEN run - one ESC is not enough on the HELP
+                 * (page 1 -> page 2); two ESCs land every context
+                 * at the main screen: page 2 -> main, page 1 ->
+                 * main, an entry cleared, a prompt cancelled,
+                 * errpend cleared, idle idle, a run interrupted -
+                 * and an ESC at idle is a no-op, so the uniform
+                 * prefix is correct everywhere (TextStar needed
+                 * context-awareness only because their prefix key
+                 * was a live command in main; ours never is). */
                 UWORD mcode = im->Code;
                 int mn = MENUNUM (mcode);
                 int ni = ITEMNUM (mcode);
@@ -722,6 +730,8 @@ static void the_pump (int block)
                     && menu_items[mn][ni].label != NULL
                     && menu_items[mn][ni].nkeys > 0)
                 {
+                    fifo_push (27);
+                    fifo_push (27);
                     for (j = 0; j < menu_items[mn][ni].nkeys; j++)
                     {
                         fifo_push ((int)

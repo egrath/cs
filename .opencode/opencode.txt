@@ -3103,3 +3103,9 @@ PREVIOUS BATCH (5 items, verified):
   escape prefix — our ESC injection is correct at every context).
   IDCMP_MENUPICK + SetMenuStrip/ClearMenuStrip; ITEM_MAX 11 (the
   Commands menu).  No core change.
+- THE TWO-ESC MENU PREFIX (the user's addition, 2026-12-17): the
+  menu pick first ESCAPES the open context, then runs — TWO ESCs
+  (one is not enough on the HELP: page 1 -> page 2); two land every
+  context at the main screen and ESC at idle is a no-op — the
+  uniform prefix, no context tracking (TextStar's context-awareness
+  existed only because their prefix key was live in main).
