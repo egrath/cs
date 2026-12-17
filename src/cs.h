@@ -52,6 +52,9 @@ void cs_io_refresh(void);
 void cs_io_nodelay(int on);     /* the persistent input mode */
 int  cs_io_read_key(void);      /* blocking, translated */
 int  cs_io_peek_key(void);      /* non-blocking; -1 = none */
+int  cs_io_scan_esc(void);      /* 1 = an ESC was queued anywhere
+                                 * (consumed, with the keys before
+                                 * it); 0 = none, the queue untouched */
 void cs_io_unread_key(int k);   /* push a TRANSLATED code back (LIFO) */
 
 

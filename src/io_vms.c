@@ -592,6 +592,48 @@ void cs_io_unread_key(int k)
     io_ring[io_ring_n++] = k;
 }
 
+/* THE ESC SCAN (the settle-loop / cs_poll_escape primitive; the
+ * curses backend's comment carries the full rationale): drain the
+ * queue non-blockingly; an ESC anywhere -> consume it and the keys
+ * before it, return 1; none -> return 0 with the queue untouched
+ * (the typed-ahead promise). */
+int cs_io_scan_esc(void)
+{
+    int buf[64];
+    int n = 0, i, found;
+
+    while (io_ring_n > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
+        buf[n++] = io_ring[--io_ring_n];
+#ifndef VMS_SMG_NO_TIMED_PEEK
+    while (kbd_ok && n < (int) (sizeof (buf) / sizeof (buf[0])))
+    {
+        unsigned short term = 0;
+        unsigned long timeout = 0, status;
+        status = smg$read_keystroke (&kbid, &term, 0, &timeout);
+        if (kbd_eof (status)) { buf[n++] = 0x1A; break; }  /* the ^Z */
+        if (!(status & 1)) break;       /* the timeout: the queue ends */
+#ifdef SMG$K_TRM_TIMEOUT
+        if (term == SMG$K_TRM_TIMEOUT) break;
+#endif
+        buf[n++] = the_key ((int) term);
+    }
+#endif
+    found = 0;
+    for (i = 0; i < n; i++)
+        if (buf[i] == 27) { found = 1; break; }
+    if (!found)
+    {
+        for (i = n - 1; i >= 0; i--)
+            if (io_ring_n < IO_RING) io_ring[io_ring_n++] = buf[i];
+        return 0;
+    }
+    for (i = n - 1; i > 0; i--)
+        if (buf[i] != 27 && io_ring_n < IO_RING)
+            io_ring[io_ring_n++] = buf[i];
+        else if (buf[i] == 27) break;
+    return 1;
+}
+
 /* ============ the fatal path ============ */
 
 static void the_fatal (char *what, unsigned long status)

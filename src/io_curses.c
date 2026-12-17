@@ -215,3 +215,49 @@ void cs_io_unread_key(int k)
     if (io_ring_n >= IO_RING) return;
     io_ring[io_ring_n++] = k;
 }
+
+/* THE ESC SCAN (the settle-loop / cs_poll_escape primitive): drain
+ * the queue non-blockingly; if an ESC is queued ANYWHERE, consume it
+ * and everything before it (the strays were typed into a running
+ * machine - the interrupt is the final intent) and return 1;
+ * otherwise return 0 with the queue UNTOUCHED (the typed-ahead keys
+ * stay queued and act when the machine settles - the documented
+ * promise).
+ *
+ * WHY: the old per-pass poll consumed one key and re-pushed it with
+ * ungetch - the LIFO re-push put it at the FRONT of the queue, so a
+ * stray key pressed during a run CYCLED at the front forever and
+ * the ESC behind it was never seen (the user's Amiga report; the
+ * shape predated the io-backend - it was in the old ungetch loop). */
+int cs_io_scan_esc(void)
+{
+    int buf[64];
+    int n = 0, i, found;
+
+    while (io_ring_n > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
+        buf[n++] = io_ring[--io_ring_n];
+    nodelay(stdscr, TRUE);
+    while (n < (int) (sizeof (buf) / sizeof (buf[0])))
+    {
+        int ch = getch();
+        if (ch == ERR) break;
+        buf[n++] = key_map(ch);
+    }
+    nodelay(stdscr, io_nodelay_on);
+    found = 0;
+    for (i = 0; i < n; i++)
+        if (buf[i] == 27) { found = 1; break; }
+    if (!found)
+    {
+        /* re-push in REVERSE: the LIFO ring restores the front order */
+        for (i = n - 1; i >= 0; i--)
+            if (io_ring_n < IO_RING) io_ring[io_ring_n++] = buf[i];
+        return 0;
+    }
+    /* the keys AFTER the ESC stay queued in order (reverse-push) */
+    for (i = n - 1; i > 0; i--)
+        if (buf[i] != 27 && io_ring_n < IO_RING)
+            io_ring[io_ring_n++] = buf[i];
+        else if (buf[i] == 27) break;
+    return 1;
+}

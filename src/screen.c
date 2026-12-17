@@ -1153,10 +1153,10 @@ void cs_kb_nodelay_set(int on)
  * between the machinery commits, user report 2026-11-13). */
 int cs_poll_escape(void)
 {
-    int ch = cs_getch_nodelay();
-    if (ch == 27) return 1;
-    if (ch >= 0) cs_io_unread_key(ch);
-    return 0;
+    /* the ESC scan: an ESC anywhere in the queue (the old
+     * consume-and-repoll cycled a stray key at the front forever -
+     * the Amiga report; see io_curses.c's cs_io_scan_esc) */
+    return cs_io_scan_esc();
 }
 
 /* non-blocking read: the next queued key, or ERR when none.  Restores

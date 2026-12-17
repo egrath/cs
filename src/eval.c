@@ -306,7 +306,6 @@ void cs_run_recalc_passes(int always_one)
     cs_kb_nodelay_set(1);               /* non-blocking ESC polls */
     unpainted = 0;
     for (pass = 1; pass <= CS_MAX_PASSES; pass++) {
-        int ch;
         if (iterating && (pass % CS_REPAINT_EVERY) == 1)
             cs_msg("Calculating ... (pass %d)", pass);
         cs_sheet_changed = 0;
@@ -333,12 +332,16 @@ void cs_run_recalc_passes(int always_one)
             cs_msg("Calculating ... (pass %d)", pass);
             unpainted = 0;
         }
-        ch = cs_getch_nodelay();        /* non-blocking: ERR when idle */
-        if (ch == 27) {
+        /* THE ESC SCAN (2026-12-17): is an ESC queued ANYWHERE?
+         * The old consume-and-ungetch-repoll put a stray key at the
+         * FRONT of the queue in a cycle - the ESC behind it was
+         * never seen (the user's Amiga report; the shape predated
+         * the io-backend).  The scan finds the ESC anywhere; with
+         * none, the queue is untouched (the typed-ahead promise). */
+        if (cs_io_scan_esc()) {
             cs_msg("User interrupted execution");
             break;
         }
-        if (ch >= 0) cs_io_unread_key(ch);     /* a non-ESC key stays queued */
     }
     cs_kb_nodelay_set(0);
     /* the machine's FINAL state always paints - every exit path

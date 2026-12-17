@@ -874,4 +874,40 @@ void cs_io_unread_key(int k)
     }
 }
 
+/* THE ESC SCAN (the settle-loop / cs_poll_escape primitive; the
+ * curses backend's comment carries the full rationale): drain the
+ * pump, then scan the combined queue (the unread LIFO front first,
+ * then the fifo); an ESC anywhere -> consume it and the keys before
+ * it, return 1; none -> return 0 with the queue untouched. */
+int cs_io_scan_esc(void)
+{
+    int buf[64];
+    int n = 0, i, found;
+
+    the_pump (0);
+    while (npush > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
+        buf[n++] = pushed[--npush];
+    while (fifo_n > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
+    {
+        buf[n++] = fifo[fifo_head];
+        fifo_head = (fifo_head + 1)
+            % (int) (sizeof (fifo) / sizeof (fifo[0]));
+        fifo_n--;
+    }
+    found = 0;
+    for (i = 0; i < n; i++)
+        if (buf[i] == 27) { found = 1; break; }
+    if (!found)
+    {
+        /* re-queue in order (front-to-back): the fifo alone carries
+         * them - the pushback stays empty, the order is preserved */
+        for (i = 0; i < n; i++) fifo_push (buf[i]);
+        return 0;
+    }
+    for (i = n - 1; i > 0; i--)
+        if (buf[i] != 27) fifo_push (buf[i]);
+        else break;
+    return 1;
+}
+
 #endif /* AMIGA */
