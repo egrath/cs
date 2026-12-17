@@ -23,6 +23,15 @@
  *     Text() per run at the flush points - a C-file line becomes
  *     1-2 graphics calls instead of 40-80 (their measured ~30x).
  *
+ *     THE INPUT CURSOR.  A custom screen has no terminal cursor,
+ *     so the cursor is DRAWN: a COMPLEMENT cell (an XOR'd 8x8 block
+ *     on the window's RastPort) at the position cs_io_move tracked -
+ *     TextStar's "complement-cell cursor" checklist item.  It is
+ *     off-and-on around every blit (the off at the OLD drawn cell,
+ *     the on at the new), so it follows the core's place_cursor
+ *     contract: the idle edit: field, the ; command prompt, the
+ *     verify questions.  Steady, the curs_set(1) equivalent.
+ *
  *     INPUT.  IDCMP_RAWKEY + MapRawKey() (keymap.library V36): the
  *     fixed raw codes map straight to CS_KEY_* (the cursor keys
  *     0x4C/0x4D/0x4F/0x4E, Backspace 0x41, Return 0x44, the
@@ -109,10 +118,11 @@ static struct TextAttr topaz = { "topaz.font", 8, FS_NORMAL, FPF_ROMFONT };
 
 static int term_ok = 0;
 
-/* the tracked cursor (the core's place_cursor lands here; the Amiga
- * has no physical text cursor in a custom screen - the marks in the
- * grid ARE the cursor) */
+/* the tracked cursor: crow/ccol = where the core put it; the DRAWN
+ * complement block's position is tracked separately (the off must
+ * XOR the OLD cell, the on the NEW one) */
 static int crow, ccol;
+static int cur_row, cur_col, cur_on = 0;
 
 /* the dirty ROW BAND: the paints record the touched pixel rows; the
  * blit copies only the band (TextStar's the_touch_rows pattern) */
@@ -225,20 +235,50 @@ static void run_flush (void)
     Text (&orp, pend_buf, (long) pend_n);
 }
 
+/* the complement-cell cursor (TextStar's checklist item): the
+ * INPUT cursor - the idle edit: field, the ; command prompt, the
+ * verify questions - drawn as an XOR'd cell on the WINDOW rastport
+ * (the backing bitmap stays cursor-free: the re-exposure repair
+ * restores the imagery and the cursor comes back with the next
+ * blit).  Steady, the curs_set(1) "just visible" equivalent. */
+static void cursor_xor (int row, int col)
+{
+    long x, y;
+
+    if (row < 0 || row >= CS_LINES) return;
+    if (col < 0 || col >= CS_COLS) return;
+    x = (long) (col * the_font->tf_XSize);
+    y = (long) (row * the_font->tf_YSize);
+    SetDrMd (rp, COMPLEMENT);
+    RectFill (rp, x, y, x + the_font->tf_XSize - 1,
+        y + the_font->tf_YSize - 1);
+    SetDrMd (rp, JAM2);
+}
+
 static void the_blit (int sync)
 {
     run_flush ();
     if (!term_ok || obm == NULL) return;
-    if (blit_y1 > blit_y2) return;      /* nothing changed */
     if (fifo_n > 0 && !sync)
     {
         return;                         /* a burst in progress: coalesce */
     }
-    BltBitMapRastPort (obm, 0, blit_y1, rp, 0, blit_y1,
-        (long) the_window->Width,
-        blit_y2 - blit_y1 + 1, 0xC0);
-    blit_y1 = 0x7FFFFFFF;               /* the band is spent */
-    blit_y2 = -1;
+    if (cur_on)
+    {
+        cursor_xor (cur_row, cur_col);  /* the OLD drawn cell off */
+        cur_on = 0;
+    }
+    if (blit_y1 <= blit_y2)
+    {
+        BltBitMapRastPort (obm, 0, blit_y1, rp, 0, blit_y1,
+            (long) the_window->Width,
+            blit_y2 - blit_y1 + 1, 0xC0);
+        blit_y1 = 0x7FFFFFFF;           /* the band is spent */
+        blit_y2 = -1;
+    }
+    cursor_xor (crow, ccol);            /* the NEW tracked cell on */
+    cur_row = crow; cur_col = ccol;
+    cur_on = 1;
 }
 
 /* the paints record the touched pixel rows */

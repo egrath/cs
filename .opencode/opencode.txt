@@ -3085,3 +3085,15 @@ PREVIOUS BATCH (5 items, verified):
   (a lazy FILE*, the vfprintf pattern; C89).  One VAX run + the log
   decides: no RAWKEY delivered / the filter / a wrong translate /
   the fifo undrained / the consumer blind.
+- THE AMIGA INPUT CURSOR (the user's hardware report: no cursor at
+  the edit:/;/verify positions): my header's "the Amiga has no
+  physical text cursor" claim was WRONG — the place_cursor contract
+  needs a visible input cursor.  FIX: TextStar's complement-cell
+  cursor — the XOR'd 8x8 block on the WINDOW rastport, off(old
+  drawn)/blit/on(new tracked) in the_blit, ALWAYS (an empty band
+  still moves it); the drawn position tracked separately from
+  crow/ccol; the re-exposure repair restores it.  Steady
+  (curs_set(1) equivalent).  LESSON: when reducing a proven
+  surface, the checklist items you SKIP still name real features —
+  "complement-cell cursor" was one and I'd dismissed it in a
+  comment.

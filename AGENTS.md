@@ -2968,6 +2968,18 @@ repaints its own regions).
   every read/peek return to cs_trace.log.  One run + one log tells
   which link breaks (no message delivered / the filter ate it / a
   wrong translate / the fifo never drained / the consumer blind).
+- **THE INPUT CURSOR (the user's hardware report: no cursor in the
+  edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
+  header claimed "the Amiga has no physical text cursor - the grid
+  marks are the cursor" — WRONG: the core's place_cursor contract
+  expects a visible input cursor at the prompt positions.  FIX:
+  TextStar's own checklist item, the COMPLEMENT-CELL cursor: an
+  XOR'd 8x8 block on the WINDOW rastport (the backing bitmap stays
+  cursor-free — the re-exposure repair restores it), drawn by
+  the_blit off-at-the-old-drawn-cell / blit / on-at-the-new (ALWAYS,
+  even on an empty band — a pure cs_io_move + refresh moves it);
+  the drawn position is tracked separately from the core's
+  crow/ccol.  Steady (the curs_set(1) equivalent).
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV
