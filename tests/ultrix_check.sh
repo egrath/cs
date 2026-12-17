@@ -18,6 +18,9 @@ CFLAGS="-std=c89 -pedantic -Wall -Wextra -pedantic-errors -DULTRIX"
 rm -rf $WORK
 mkdir -p $WORK
 for f in src/*.c tests/ultrix_stub.c; do
+    case $f in
+        src/io_vms.c) continue ;;   # the VMS backend: not an ULTRIX file
+    esac
     o=$WORK/$(basename $f .c).o
     gcc $CFLAGS -Itests -Isrc -Ibuild -c "$f" -o "$o"
 done

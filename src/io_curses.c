@@ -139,6 +139,13 @@ void cs_io_puts_attr(int y, int x, const char *s, int n, int attr)
     if (y < 0 || y >= CS_LINES || x < 0 || x >= CS_COLS || n <= 0) return;
     if (n > CS_COLS - x) n = CS_COLS - x;   /* clip at the right edge */
     if (n <= 0) return;
+#ifdef ULTRIX
+    /* cursesX's function set is the ancient one - mvaddnstr's
+     * presence is unverified there: the per-char path (the
+     * pre-perf behavior; ULTRIX is not the performance target) */
+    while (n-- > 0)
+        mvaddch(y, x++, (chtype) (unsigned char) *s++ | attr_map(attr));
+#else
     if (attr == CS_ATTR_NORMAL) {
         mvaddnstr(y, x, (char *) s, n);
     } else {
@@ -146,6 +153,7 @@ void cs_io_puts_attr(int y, int x, const char *s, int n, int attr)
         mvaddnstr(y, x, (char *) s, n);
         attroff(attr_map(attr));
     }
+#endif
 }
 
 void cs_io_puts(int y, int x, const char *s)

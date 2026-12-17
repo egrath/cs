@@ -3032,3 +3032,31 @@ PREVIOUS BATCH (5 items, verified):
   the user's explicit re-opening. The analysis details live in
   AGENTS.md's record (the window formula, the equivalence argument,
   the re-baseline distinction).
+
+## THE AMIGA BACKEND (user request, 2026-12-17, branch "amiga")
+- src/io_amiga.c: the cs_io_ surface on AmigaOS 2.0+ Intuition —
+  TextStar's io_amiga.c REDUCED (one screen, the pen-swap reverse,
+  no menus/overlay/shadow/soft-styles).  Kept proven: the backing
+  bitmap + the dirty-band blit, the RUN COLLECTOR (one Text() per
+  cell run — their ~30x), the rawkey+MapRawKey translation, the
+  fifo+pushback, the pump (key-ups DISCARDED), the re-exposure
+  repair.
+- THE BUILD: Makefile.amiga (vbcc cross, +aos68k -O4 -speed
+  -cpu=68020; tests.o at -O0 — the DEC-C lesson pre-applied);
+  buildno.h generated at the PROJECT ROOT (-I.; NEVER in src/ — it
+  would shadow the unix builds' -Ibuild copy for the QUOTED
+  include!).  vbcc quirks: NO (void) casts in the amiga file
+  (warning 153); the core's (void) casts warn 153 under vbcc while
+  gcc-14's -Wextra REQUIRES them — the documented conflict; the
+  string functions are ASM MACROS whose char* binding discards
+  const (warning 91, unfixable, casts don't help).
+- time()/clock() EXIST in the vclib (probed with the cross
+  compiler BEFORE the port — no core shim needed).
+- GATE LESSON: the ULTRIX stub gate met io_vms.c via the src/*.c
+  glob — the gates must EXCLUDE the other platform's backend file
+  (ultrix excludes io_vms; vms excludes io_curses).  AND the stub
+  caught mvaddnstr missing from cursesX — io_curses.c's ULTRIX
+  path falls back per-char.
+- VERIFIED: the cross build+link clean; --test all pass; four
+  compilers zero-warning; both stub gates; idle gate MATCH.  The
+  branch awaits the Amiga hardware pass (the branch rule).

@@ -1817,7 +1817,7 @@ void cs_run_tests(void)
         cs_commit_entry(1, 0, "+(1):SET(A1,VAL(A1)+1);0:1!");
         if (tread(0, 0)->type != CE_NUM || tread(0, 0)->val.nd[0] != 1)
             { printf("FAIL dry double-exec (%d)\n",
-                     tread(0, 0)->val.nd[0]); fails++; }
+                    (int) tread(0, 0)->val.nd[0]); fails++; }
         else printf("ok   the parse-only check does not execute\n");
         if (tread(1, 0)->factf != 1 || tread(1, 0)->iserr ||
             tread(1, 0)->val.nd[0] != 1)
@@ -1833,7 +1833,7 @@ void cs_run_tests(void)
         curRow = 0; curCol = 4;                       /* the cursor away */
         cs_recalc_all();
         if (tread(0, 2)->val.nd[0] != 6)
-            { printf("FAIL ROW! recalc (%d)\n", tread(0, 2)->val.nd[0]);
+            { printf("FAIL ROW! recalc (%d)\n", (int) tread(0, 2)->val.nd[0]);
               fails++; }
         else printf("ok   ROW()! recalculates against its own row\n");
         /* 3. the buffer guard: oversized and empty factf contents */
@@ -3064,7 +3064,7 @@ void cs_run_tests(void)
             setv(0, 4, "3");                    /* A5 = 3 -> FACT = 6 */
             cs_recalc_all();
             if (tread(0, 5)->val.nd[0] != 6)
-                { printf("FAIL A5! recompute (%d)\n", tread(0, 5)->val.nd[0]); fails++; }
+                { printf("FAIL A5! recompute (%d)\n", (int) tread(0, 5)->val.nd[0]); fails++; }
             else printf("ok   A5! tracks A5 through ;R\n");
         }
         /* REF(2,5)! and the non-expression fallbacks */
@@ -3624,7 +3624,7 @@ void cs_run_tests(void)
         if (tread(5, 6)->type != CE_NUM ||
             tread(5, 6)->val.nd[0] != 7)
             { printf("FAIL stored ROW (%d)\n",
-                     tread(5, 6)->val.nd[0]); fails++; }
+                    (int) tread(5, 6)->val.nd[0]); fails++; }
         else printf("ok   a stored +ROW() is its own row\n");
         /* the user's cases with NON-ORIGIN sources (the shift-delta
          * bug): +COL() at B1 -> C1>F1 = 3,4,5,6; +ROW() at A2 ->
@@ -3741,7 +3741,7 @@ void cs_run_tests(void)
         if (tread(2, 4)->type != CE_NUM ||
             tread(2, 4)->val.nd[0] != 3)
             { printf("FAIL stored COL (%d)\n",
-                     tread(2, 4)->val.nd[0]); fails++; }
+                    (int) tread(2, 4)->val.nd[0]); fails++; }
         else printf("ok   a stored +COL() is its own column\n");
         cs_clear_all();
         /* range deletes: rows 1..3 of a populated sheet shift up two;

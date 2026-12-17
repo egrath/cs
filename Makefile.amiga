@@ -1,0 +1,63 @@
+# The AmigaOS cross build (vbcc + the NDK on the UNIX host).
+#
+#   make -f Makefile.amiga          -> build.amiga/cs (a hunk executable)
+#   make -f Makefile.amiga clean
+#
+# Requires: vbcc with the m68k-amigaos target and the NDK 3.9
+# includes at ~/opt/vbcc (see ~/opt/vbcc/env.txt). AmigaOS 2.0+
+# (V36): every call in io_amiga.c is V36 or older.
+#
+# THE TARGET MACHINE is the A1200 (68EC020): -O4 -speed -cpu=68020.
+# OS 2.0+ runs the same binary on lesser machines.
+#
+# STACK: CalcStar's parser recursion wants ~24 KB - the 2.0 Shell
+# default is far below: launch with "stack 24000" (or from a script
+# that sets it). TextStar's 16K note is NOT enough for the
+# spreadsheet's deep expressions.
+#
+# TESTS.OBJ compiles at -O0: the 4000-line run_tests chokes
+# optimizing compilers (the DEC C 6.4 lesson, applied pre-emptively).
+
+VBCC	= $(HOME)/opt/vbcc
+VC	= $(VBCC)/bin/vc
+NDKINC	= $(VBCC)/NDK_3.9/Include/include_h
+CFLAGS	= +aos68k -I$(NDKINC) -I. -DAMIGA -O4 -speed -cpu=68020
+LFLAGS	= +aos68k			# the link runs WITHOUT the
+					# optimizer flags (vlink's
+					# pass-limit advisory is noise)
+SRCDIR	= src
+BUILDDIR = build.amiga
+
+CORE = cs screen command eval fileio print help cells parser \
+	fn_math fn_stats fn_eng num
+OBJS = $(BUILDDIR)/io_amiga.o $(BUILDDIR)/tests.o \
+	$(foreach f,$(CORE),$(BUILDDIR)/$(f).o)
+
+all : $(BUILDDIR)/cs
+
+$(BUILDDIR)/cs : $(OBJS)
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(LFLAGS) -o $@ $(OBJS)
+
+# buildno.h: the generated banner header at the PROJECT ROOT (the
+# -I. above; never in src/ - it would shadow the unix builds' copy).
+# The real counter lives on the dev tree (build.count); the Amiga
+# build needs A header, not THE number.
+buildno.h :
+	@test -f $@ || echo '#define CS_BUILDNO 1' > $@
+
+$(BUILDDIR)/io_amiga.o : $(SRCDIR)/io_amiga.c $(SRCDIR)/cs.h
+	@test -d $(BUILDDIR) || mkdir -p $(BUILDDIR)
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(CFLAGS) -c -DAMIGA $(SRCDIR)/io_amiga.c -o $@
+
+$(BUILDDIR)/tests.o : $(SRCDIR)/tests.c $(SRCDIR)/cs.h buildno.h
+	@test -d $(BUILDDIR) || mkdir -p $(BUILDDIR)
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) +aos68k -I$(NDKINC) -I. -DAMIGA -O0 -c $(SRCDIR)/tests.c -o $@
+
+$(BUILDDIR)/%.o : $(SRCDIR)/%.c $(SRCDIR)/cs.h
+	@test -d $(BUILDDIR) || mkdir -p $(BUILDDIR)
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(CFLAGS) -c $< -o $@
+
+clean :
+	rm -f $(OBJS) $(BUILDDIR)/cs
+
+.PHONY: all clean

@@ -2441,7 +2441,8 @@ Two user issues, one crash class and one misleading string:
 | `src/print.c` | reports to .TXT (typed name, or `.TXT` auto-extension), PRINTER = `CALCSTAR.PRN` spool, `>name` = `.DTA` records, display; page breaks |
 | `src/help.c` | help pages |
 | `src/io_curses.c` | THE I/O BACKEND — the one file that knows curses exists (the cs_io_ surface: terminal lifecycle, positioned output, attributes, the translated key codes, the pushback ring, nodelay); the ULTRIX cursesX shims live here |
-| `src/io_vms.c` | THE OPENVMS BACKEND (branch vmsio; not in the makefiles yet — hand-compiled on the VAX): the SAME cs_io_ surface on SMG — one fullscreen virtual display, the pasteboard batching, the raw-input driver work (PASTHRU/NOTTSYNC/LIB$DISABLE_CTRL, TextStar-verified), the Ctrl+Z EOF latch recovery, the SMG$K_TRM key table |
+| `src/io_vms.c` | THE OPENVMS BACKEND (VAX-verified: ran first try): the SAME cs_io_ surface on SMG — one fullscreen virtual display, the pasteboard batching, the raw-input driver work (PASTHRU/NOTTSYNC/LIB$DISABLE_CTRL, TextStar-verified), the Ctrl+Z EOF latch recovery, the SMG$K_TRM key table; built by DESCRIP.MMS |
+| `src/io_amiga.c` | THE AMIGA BACKEND (branch amiga; built by Makefile.amiga, the vbcc cross build): the SAME cs_io_ surface on AmigaOS 2.0+ Intuition — the custom screen + the offscreen backing bitmap (the virtual-screen model), the run collector (one Text() per cell run), the IDCMP_RAWKEY + MapRawKey input, the pen-swap reverse; the stack: launch with "stack 24000" (the parser recursion) |
 | `src/cs.c` | key loop (arrows, `@` refs, errpend, the context-sensitive DEL), entry engine, movement/scroll, `;` menu dispatch, CLI arg load (CSD + CSV dispatch), main |
 
 Build trees and tools: `Makefile` (OUTDIR-parameterized; `make gcc`
@@ -2900,3 +2901,56 @@ snappier"); the engine's cost shows only in heavy ;R formulas, which
 the user accepted as the engine's honest price. THE PROOF STANDING:
 900+ exact-string pins + tests/precision_ref.c — untouched and
 unthreatened.
+
+## THE AMIGA BACKEND (user request, 2026-12-17, branch "amiga")
+
+`src/io_amiga.c` implements the `cs_io_` surface on AmigaOS 2.0+
+(V36) Intuition — the TextStar pattern's third backend; built by
+`Makefile.amiga` (the vbcc cross build on the UNIX host: the
+compiler runs HERE, so the local gate is the real target compile,
+not a stub).  Adapted from the sister project's io_amiga.c
+(hardware-proven on the A1200) REDUCED to CalcStar's surface: one
+custom screen, the pen-swap reverse (no soft styles), no menu
+strip, no prompt overlay/cell shadow (CalcStar's paint model
+repaints its own regions).
+
+- THE KEPT, PROVEN MACHINERY: the virtual-screen model (all
+  drawing on the offscreen backing bitmap; ONE BltBitMapRastPort
+  per refresh over the dirty ROW BAND the paints record), the RUN
+  COLLECTOR (consecutive same-attribute cells batch into one
+  Move+Text — TextStar's measured ~30x fewer graphics calls; our
+  cs_io_puts_attr's Amiga incarnation), the key translate (the
+  fixed raw codes 0x4C/4D/4F/4E = the cursor keys, BS 0x41,
+  Return 0x44, Enter 0x43, Esc 0x45, Del 0x46 = CS_KEY_DC, Tab
+  0x42; everything else via MapRawKey: Ctrl+letter -> 0x01-0x1A),
+  the FIFO + the unread LIFO, the pump (the key-ups DISCARDED —
+  TextStar's coalescing lesson), the re-exposure repair (the
+  backing bitmap repaints the window).
+- THE VERIFIED PORTABILITY: the vclib HAS time()/clock() (the LCG
+  seed compiles+links — probed with the cross compiler before the
+  port); the core is curses-free since the io-backend batch.
+- THE VAX-PASS LESSON APPLIED PRE-EMPTIVELY: tests.o compiles at
+  -O0 (the 4000-line run_tests chokes optimizing compilers).
+- THE VBCC PLATFORM NOTES (each investigated, documented per the
+  house rule): warning 91 = vbcc's string.h MACROS the string
+  functions to inline asm whose char* register binding discards
+  const INSIDE the macro (unfixable without losing the 68k asm
+  string functions; casts do not help); warning 153 = the (void)
+  casts that gcc-14's -Wextra REQUIRES (the genuine cross-compiler
+  conflict — both cannot be silent with this shape); the (void)
+  casts are avoided in io_amiga.c itself (TextStar's note: vbcc
+  trips on them there).
+- THE STACK: launch with "stack 24000" (the parser recursion; MORE
+  than TextStar's 16K note) — the AmigaOS Shell default would die
+  on a deep formula.
+- THE CHECKLIST (the first Amiga hardware pass): the Ctrl+letter
+  mapping, the pen-swap reverse on topaz, the cursor marks, PAL
+  (80x32) vs NTSC (80x25) geometry, a big ;R under the stack, the
+  CSD/CSV round trip on an AmigaDOS volume.
+- VERIFIED: the cross build + link clean on this machine
+  (build.amiga/cs, 338 KB); --test all pass; the four compilers
+  zero-warning; both stub gates (ULTRIX + VMS) green — the ULTRIX
+  gate now EXCLUDES io_vms.c (the glob met the VMS file) and
+  io_curses.c's ULTRIX path avoids mvaddnstr (cursesX's ancient
+  function set may lack it — the per-char fallback; the stub gate
+  caught it); idle gate MATCH.

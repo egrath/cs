@@ -1,0 +1,583 @@
+/* #######################################################################
+ * io_amiga.c - CalcStar I/O backend: AmigaOS 2.0+ (V36) Intuition.
+ * purpose:
+ *     The Amiga sibling of io_curses.c / io_vms.c: the whole cs_io_
+ *     surface from cs.h, rendered on ONE custom Intuition screen -
+ *     the same architecture as the sister project TextStar's
+ *     io_amiga.c (hardware-proven on the A1200), REDUCED to
+ *     CalcStar's shape: one fullscreen cell grid, two attributes
+ *     (normal / reverse = the pen swap - no soft styles), no menu
+ *     strip, no prompt overlay, no cell shadow (CalcStar's paint
+ *     model repaints its own regions - the backend stays a dumb
+ *     cell canvas with a dirty band).
+ * notes:
+ *     THE VIRTUAL-SCREEN MODEL (TextStar's, kept): all drawing
+ *     lands on an offscreen backing bitmap (a layer-less RastPort -
+ *     the per-call layer locking of the window RastPort is the slow
+ *     path on a 68000); the physical window receives ONE
+ *     BltBitMapRastPort per cs_io_refresh, over the dirty ROW BAND
+ *     the paints record (the intermediate states never reach the
+ *     display).  The RUN COLLECTOR (TextStar's, kept): the core
+ *     paints cell by cell; consecutive same-attribute cells at
+ *     contiguous columns collect into a pending run and issue ONE
+ *     Text() per run at the flush points - a C-file line becomes
+ *     1-2 graphics calls instead of 40-80 (their measured ~30x).
+ *
+ *     INPUT.  IDCMP_RAWKEY + MapRawKey() (keymap.library V36): the
+ *     fixed raw codes map straight to CS_KEY_* (the cursor keys
+ *     0x4C/0x4D/0x4F/0x4E, Backspace 0x41, Return 0x44, the
+ *     numeric Enter 0x43, Escape 0x45, Del 0x46 = CS_KEY_DC),
+ *     everything else through MapRawKey (a Ctrl+letter maps to
+ *     0x01-0x1A; a dead-key or Alt combo can map to several bytes:
+ *     all of them queue).  Key-up events are replied and DISCARDED
+ *     (TextStar's lesson: a key-up sitting in the port made the
+ *     coalescing check see phantom input).  The peek CONSUMES (the
+ *     io_vms/curses contract; the callers unread what they keep).
+ *
+ *     THE STACK: CalcStar's parser recursion wants ~24 KB - the
+ *     AmigaOS 2.0 Shell default is far below: launch with "stack
+ *     24000" (or from a script that sets it), MORE than TextStar's
+ *     16K note (the spreadsheet evaluates deep expressions).
+ *
+ *     THE BUILD (cross, on the UNIX host - vbcc + the NDK 3.9):
+ *         make -f Makefile.amiga
+ *     (TESTS.OBJ compiles at -O0 there: the 4000-line run_tests
+ *     chokes optimizing compilers - the DEC C 6.4 lesson, applied
+ *     pre-emptively.)  THE VERIFY CHECKLIST (the first Amiga pass):
+ *     - Ctrl+letter maps through MapRawKey to 0x01-0x1A (the
+ *       ^S/^E/^X/^D/^Z movement set, ^Q/^B/^U/^W/^T/^R commands)
+ *     - the pen-swap reverse reads on the target's topaz
+ *     - the cursor marks ('>' '<' inverse cells)
+ *     - PAL (640x256 = 80x32) vs NTSC (640x200 = 80x25) geometry
+ *     - DisplayBeep as the bell (unused by the core today)
+ *     - a big ;R (the settle loop's repaint path) under the stack
+ *     - the CSD/CSV save/load round trip on an AmigaDOS volume
+ * ####################################################################### */
+
+#include <stdlib.h>
+#include "cs.h"
+
+#ifdef AMIGA
+
+#include <exec/types.h>
+#include <exec/ports.h>
+#include <exec/lists.h>
+#include <exec/memory.h>
+#include <dos/dos.h>
+#include <intuition/intuition.h>
+#include <intuition/screens.h>
+#include <graphics/gfx.h>
+#include <graphics/rastport.h>
+#include <graphics/text.h>
+#include <devices/inputevent.h>
+#include <devices/keymap.h>
+#include <exec/avl.h>                   /* NDK 3.9 gap: the inline exec
+                                         * header's AVL section needs it */
+#include <inline/exec_protos.h>
+#include <inline/dos_protos.h>
+#include <intuition/classusr.h>         /* NDK 3.9 gap: Msg for the inline
+                                         * intuition header's gadget part */
+#include <inline/intuition_protos.h>
+#include <inline/graphics_protos.h>
+#include <inline/keymap_protos.h>
+
+/* The library bases (the NDK's global-base convention): the proto
+ * headers declare them as externs with these exact types; these are
+ * the DEFINITIONS - EXCEPT DOSBase: the vbcc startup already defines
+ * (and opens) it for the C library, so this file only USES it. */
+struct IntuitionBase *IntuitionBase;
+struct GfxBase *GfxBase;
+struct Library *KeymapBase;
+extern struct ExecBase *SysBase;        /* the vbcc startup defines it */
+extern struct DosLibrary *DOSBase;      /* ditto: the inline dos protos'
+                                         * Printf needs the declaration */
+
+static struct Screen *the_screen;
+static struct Window *the_window;
+static struct RastPort *rp;             /* the BLIT TARGET only */
+static struct BitMap *obm;              /* the offscreen backing plane */
+static struct RastPort orp;             /* the drawing rastport */
+static int obm_w, obm_h;                /* FreeRaster's exact sizes */
+static struct TextFont *the_font;       /* topaz 8, a ROM font */
+static struct TextAttr topaz = { "topaz.font", 8, FS_NORMAL, FPF_ROMFONT };
+
+static int term_ok = 0;
+
+/* the tracked cursor (the core's place_cursor lands here; the Amiga
+ * has no physical text cursor in a custom screen - the marks in the
+ * grid ARE the cursor) */
+static int crow, ccol;
+
+/* the dirty ROW BAND: the paints record the touched pixel rows; the
+ * blit copies only the band (TextStar's the_touch_rows pattern) */
+static long blit_y1 = 0x7FFFFFFF, blit_y2 = -1;
+
+/* THE RUN COLLECTOR (TextStar's, kept): consecutive same-attribute
+ * cells at contiguous columns batch into one Move+Text at the flush */
+static char pend_buf[256];
+static int pend_attr;
+static int pend_n;
+static int pend_row;                    /* the run's start cell */
+static int pend_col;
+static int pend_live = 0;
+
+/* the input: the KEY FIFO (the translation's multi-byte output) +
+ * the unread LIFO on top (the io_vms/curses contract) */
+static int fifo[32];
+static int fifo_n, fifo_head;
+static int pushed[8];
+static int npush = 0;
+
+int CS_COLS = 80, CS_LINES = 24;
+
+static void the_fatal (char *why);
+static void the_geometry (void);
+static void the_blit (int sync);
+static void run_flush (void);
+static void fifo_push (int k);
+static void the_pump (int block);
+static void the_translate (UWORD code, ULONG qual,
+    struct InputEvent *ie);
+
+/* ---- the fatal path: the teardown, the message, exit ---- */
+
+static void the_fatal (char *why)
+{
+    cs_io_done ();
+    Printf ("CalcStar: cannot set up the display (%s)\n",
+        (LONG) why);
+    exit (5);
+}
+
+/* ---- the geometry: the font's cell metrics are the truth ---- */
+
+static void the_geometry (void)
+{
+    CS_COLS = the_window->Width / the_font->tf_XSize;
+    CS_LINES = the_window->Height / the_font->tf_YSize;
+    crow = 0; ccol = 0;
+}
+
+/* ---- the run collector + the blit ---- */
+
+static void run_flush (void)
+{
+    long x, y;
+
+    if (!pend_live) return;
+    pend_live = 0;
+    if (!term_ok || pend_n == 0) return;
+    x = (long) (pend_col * the_font->tf_XSize);
+    y = (long) (pend_row * the_font->tf_YSize
+        + the_font->tf_Baseline);
+    Move (&orp, x, y);
+    Text (&orp, pend_buf, (long) pend_n);
+}
+
+static void the_blit (int sync)
+{
+    run_flush ();
+    if (!term_ok || obm == NULL) return;
+    if (blit_y1 > blit_y2) return;      /* nothing changed */
+    if (fifo_n > 0 && !sync)
+    {
+        return;                         /* a burst in progress: coalesce */
+    }
+    BltBitMapRastPort (obm, 0, blit_y1, rp, 0, blit_y1,
+        (long) the_window->Width,
+        blit_y2 - blit_y1 + 1, 0xC0);
+    blit_y1 = 0x7FFFFFFF;               /* the band is spent */
+    blit_y2 = -1;
+}
+
+/* the paints record the touched pixel rows */
+static void the_touch_rows (long y1, long y2)
+{
+    if (y1 < blit_y1) blit_y1 = y1;
+    if (y2 > blit_y2) blit_y2 = y2;
+}
+
+/* append cells to the pending run: a flush happens at every
+ * non-contiguous moment (a different row, column, or attribute) */
+static void paint (int y, int x, const char *s, int len, int attr)
+{
+    int i;
+
+    if (!term_ok) return;
+    if (y < 0 || y >= CS_LINES) return;
+    for (i = 0; i < len; i++)
+    {
+        if (x + i >= CS_COLS) break;
+        if (pend_live && (pend_attr != attr ||
+            pend_row != y || pend_col + pend_n != x + i))
+        {
+            run_flush ();
+        }
+        if (!pend_live)
+        {
+            pend_attr = attr;
+            pend_row = y;
+            pend_col = x + i;
+            pend_n = 0;
+            pend_live = 1;
+        }
+        pend_buf[pend_n++] = s[i];
+        the_touch_rows ((long) (y * the_font->tf_YSize),
+            (long) (y * the_font->tf_YSize
+                + the_font->tf_YSize - 1));
+    }
+}
+
+/* ============ the cs_io_ surface ============ */
+
+void cs_io_init(void)
+{
+    static struct NewScreen ns;
+    static struct NewWindow nw;
+
+    IntuitionBase = (struct IntuitionBase *)
+        OpenLibrary ((STRPTR) "intuition.library", 36L);
+    if (IntuitionBase == NULL) the_fatal ("intuition.library v36");
+    GfxBase = (struct GfxBase *)
+        OpenLibrary ((STRPTR) "graphics.library", 36L);
+    if (GfxBase == NULL) the_fatal ("graphics.library v36");
+    KeymapBase = OpenLibrary ((STRPTR) "keymap.library", 36L);
+    if (KeymapBase == NULL) the_fatal ("keymap.library v36");
+    /* dos.library: the vbcc startup already opened it (DOSBase is
+     * the C library's own); nothing to open, nothing to close. */
+
+    ns.LeftEdge = 0;
+    ns.TopEdge = 0;
+    ns.Width = 640;
+    ns.Height = 256;                    /* PAL; NTSC falls back below */
+    ns.Depth = 1;                       /* monochrome */
+    ns.DetailPen = 0;
+    ns.BlockPen = 1;
+    ns.ViewModes = HIRES;
+    ns.Type = CUSTOMSCREEN;
+    ns.Font = &topaz;
+    ns.DefaultTitle = (UBYTE *) "CalcStar";
+    ns.Gadgets = NULL;
+    ns.CustomBitMap = NULL;
+    the_screen = OpenScreen (&ns);
+    if (the_screen == NULL)
+    {
+        ns.Height = 200;                /* NTSC: 80x25 cells */
+        the_screen = OpenScreen (&ns);
+    }
+    if (the_screen == NULL) the_fatal ("OpenScreen (custom screen)");
+
+    nw.LeftEdge = 0;
+    nw.TopEdge = the_screen->BarHeight + 1;   /* below the drag bar */
+    nw.Width = the_screen->Width;
+    nw.Height = the_screen->Height - (the_screen->BarHeight + 1);
+    nw.DetailPen = -1;
+    nw.BlockPen = -1;
+    nw.IDCMPFlags = IDCMP_RAWKEY;       /* no menus: keys only */
+    nw.Flags = BORDERLESS | SMART_REFRESH | NOCAREREFRESH | ACTIVATE;
+    nw.FirstGadget = NULL;
+    nw.CheckMark = NULL;
+    nw.Title = (UBYTE *) NULL;
+    nw.Screen = the_screen;
+    nw.BitMap = NULL;
+    nw.MinWidth = 100;
+    nw.MinHeight = 45;
+    nw.MaxWidth = the_screen->Width;
+    nw.MaxHeight = the_screen->Height - (the_screen->BarHeight + 1);
+    nw.Type = CUSTOMSCREEN;
+    the_window = OpenWindow (&nw);
+    if (the_window == NULL) the_fatal ("OpenWindow");
+    rp = the_window->RPort;             /* the BLIT TARGET only */
+
+    the_font = OpenFont (&topaz);
+    if (the_font == NULL) the_fatal ("OpenFont (topaz 8)");
+
+    /* the backing bitmap (the virtual-screen model; V36 primitives:
+     * InitBitMap/AllocRaster, not the V39 AllocBitMap) */
+    obm = (struct BitMap *) AllocMem ((long) sizeof (struct BitMap),
+        MEMF_CLEAR);
+    if (obm == NULL) the_fatal ("out of memory (the backing bitmap)");
+    InitBitMap (obm, 1, the_window->Width, the_window->Height);
+    obm_w = the_window->Width;
+    obm_h = the_window->Height;
+    obm->Planes[0] = AllocRaster (the_window->Width,
+        the_window->Height);
+    if (obm->Planes[0] == NULL)
+        the_fatal ("out of memory (the backing raster)");
+    InitRastPort (&orp);
+    orp.BitMap = obm;
+    SetFont (&orp, the_font);
+
+    the_geometry ();
+    SetAPen (&orp, 0);
+    SetDrMd (&orp, JAM1);
+    RectFill (&orp, 0, 0, (long) the_window->Width - 1,
+        (long) the_window->Height - 1);         /* a blank board */
+    SetDrMd (&orp, JAM2);
+    blit_y1 = 0;
+    blit_y2 = the_window->Height - 1;
+    term_ok = 1;
+}
+
+void cs_io_done(void)
+{
+    if (term_ok) run_flush ();
+    term_ok = 0;
+    if (obm != NULL)
+    {
+        if (obm->Planes[0] != NULL)
+            FreeRaster (obm->Planes[0], (long) obm_w, (long) obm_h);
+        FreeMem (obm, (long) sizeof (struct BitMap));
+        obm = NULL;
+    }
+    if (the_font != NULL)
+    {
+        CloseFont (the_font);
+        the_font = NULL;
+    }
+    if (the_window != NULL)
+    {
+        CloseWindow (the_window);
+        the_window = NULL;
+    }
+    if (the_screen != NULL)
+    {
+        CloseScreen (the_screen);
+        the_screen = NULL;
+    }
+    if (KeymapBase != NULL) CloseLibrary (KeymapBase);
+    if (GfxBase != NULL) CloseLibrary ((struct Library *) GfxBase);
+    if (IntuitionBase != NULL)
+        CloseLibrary ((struct Library *) IntuitionBase);
+    KeymapBase = NULL;
+    GfxBase = NULL;
+    IntuitionBase = NULL;
+}
+
+void cs_io_move(int y, int x)
+{
+    crow = y; ccol = x;
+}
+
+void cs_io_putc_attr(int y, int x, int ch, int attr)
+{
+    char c = (char) ch;
+    paint (y, x, &c, 1, attr);
+}
+
+void cs_io_puts_attr(int y, int x, const char *s, int n, int attr)
+{
+    paint (y, x, s, n, attr);
+}
+
+void cs_io_puts(int y, int x, const char *s)
+{
+    int len = 0;
+    while (s[len] != '\0') len++;
+    paint (y, x, s, len, CS_ATTR_NORMAL);
+}
+
+void cs_io_clr_eol(void)
+{
+    long y;
+    int n;
+
+    run_flush ();
+    if (!term_ok) return;
+    if (crow < 0 || crow >= CS_LINES) return;
+    n = CS_COLS - ((ccol < 0) ? 0 : ccol);
+    if (n <= 0) return;
+    y = (long) (crow * the_font->tf_YSize);
+    the_touch_rows (y, y + the_font->tf_YSize - 1);
+    SetAPen (&orp, 0);
+    SetDrMd (&orp, JAM1);
+    RectFill (&orp, (long) ((ccol < 0 ? 0 : ccol)
+        * the_font->tf_XSize), y,
+        (long) the_window->Width - 1,
+        y + the_font->tf_YSize - 1);
+    SetDrMd (&orp, JAM2);
+    /* clrtoeol does not move the cursor */
+}
+
+void cs_io_clear(void)
+{
+    run_flush ();
+    if (!term_ok) return;
+    SetAPen (&orp, 0);
+    SetDrMd (&orp, JAM1);
+    RectFill (&orp, 0, 0, (long) the_window->Width - 1,
+        (long) the_window->Height - 1);
+    SetDrMd (&orp, JAM2);
+    blit_y1 = 0;
+    blit_y2 = the_window->Height - 1;
+}
+
+void cs_io_refresh(void)
+{
+    run_flush ();
+    the_blit (1);               /* the sync blit: the newest state */
+}
+
+void cs_io_nodelay(int on)
+{
+    /* on is unused BY DESIGN (vbcc's warning 153 trips on the
+     * (void) cast - TextStar's note): the peek's poll IS the
+     * non-blocking mechanism (the Intuition port's IsListEmpty
+     * check) - the persistent mode has no Amiga equivalent
+     * (the documented no-op, like VMS) */
+    if (on == 12345) return;
+}
+
+/* ---- the input surface ---- */
+
+static void fifo_push (int k)
+{
+    if (fifo_n >= (int) (sizeof (fifo) / sizeof (fifo[0]))) return;
+    fifo[(fifo_head + fifo_n)
+        % (int) (sizeof (fifo) / sizeof (fifo[0]))] = k;
+    fifo_n++;
+}
+
+/* the IDCMP drain: the key-ups are replied and DISCARDED (they carry
+ * no key; TextStar's coalescing lesson), the key-downs translate and
+ * queue; block: Wait on the port's signal when the queue is empty */
+static void the_pump (int block)
+{
+    struct IntuiMessage *im;
+    struct InputEvent ie;
+    ULONG qual;
+    UWORD code;
+
+    for (;;)
+    {
+        while ((im = (struct IntuiMessage *)
+            GetMsg (the_window->UserPort)) != NULL)
+        {
+            if (im->Class == IDCMP_REFRESHWINDOW)
+            {
+                /* the re-exposure repair: the imagery comes from
+                 * the backing bitmap (no restore buffer) */
+                ReplyMsg ((struct Message *) im);
+                blit_y1 = 0;
+                blit_y2 = the_window->Height - 1;
+                the_blit (0);
+                continue;
+            }
+            if (im->Class != IDCMP_RAWKEY
+                || (im->Code & IECODE_UP_PREFIX))
+            {
+                ReplyMsg ((struct Message *) im);
+                continue;
+            }
+            code = im->Code;
+            qual = im->Qualifier;
+            ie.ie_NextEvent = NULL;
+            ie.ie_Class = IECLASS_RAWKEY;
+            ie.ie_SubClass = 0;
+            ie.ie_Code = code;
+            ie.ie_Qualifier = qual;
+            ie.ie_EventAddress = *(APTR *) im->IAddress;
+            ReplyMsg ((struct Message *) im);
+            the_translate (code, qual, &ie);
+            if (fifo_n >= (int) (sizeof (fifo)
+                / sizeof (fifo[0])))
+            {
+                return;         /* the queue is full: the port
+                                 * keeps the rest */
+            }
+        }
+        if (fifo_n > 0 || !block) return;
+        Wait (1L << the_window->UserPort->mp_SigBit);
+    }
+}
+
+/* one raw key event to key(s) in the FIFO: the documented-stable
+ * fixed codes first (the cursor keys 0x4C/0x4D/0x4F/0x4E, BS 0x41,
+ * Return 0x44, the numeric Enter 0x43, Esc 0x45, Del 0x46, Tab
+ * 0x42), everything else through MapRawKey (a Ctrl+letter maps to
+ * 0x01-0x1A; a dead-key or Alt combo can map to several bytes: all
+ * of them queue) */
+static void the_translate (UWORD code, ULONG qual,
+    struct InputEvent *ie)
+{
+    static char buf[8];
+    WORD n;
+    int k, i;
+
+    k = 0;
+    switch (code)
+    {
+    case 0x4C: k = CS_KEY_UP; break;
+    case 0x4D: k = CS_KEY_DOWN; break;
+    case 0x4F: k = CS_KEY_LEFT; break;
+    case 0x4E: k = CS_KEY_RIGHT; break;
+    case 0x41: k = CS_KEY_BACKSPACE; break;
+    case 0x44:                          /* Return */
+    case 0x43:                          /* Enter (the numeric pad) */
+        k = CS_KEY_ENTER;
+        break;
+    case 0x45: k = 27; break;           /* Escape: the raw byte */
+    case 0x46: k = CS_KEY_DC; break;    /* Del / Remove */
+    case 0x42: k = '\t'; break;         /* Tab */
+    }
+    if (k != 0)
+    {
+        fifo_push (k);
+        return;
+    }
+    n = MapRawKey (ie, buf, (WORD) sizeof (buf), NULL);
+    for (i = 0; i < n; i++)
+    {
+        fifo_push ((int) (unsigned char) buf[i]);
+    }
+    /* n <= 0: an unmappable key (a qualifier combo with no string)
+     * - nothing queues */
+}
+
+/* blocking, translated; the fifo drains first, then the pump */
+int cs_io_read_key(void)
+{
+    int k;
+
+    if (!term_ok) return -1;
+    if (npush > 0) return pushed[--npush];
+    the_pump (1);
+    if (fifo_n == 0) return -1;
+    k = fifo[fifo_head];
+    fifo_head = (fifo_head + 1)
+        % (int) (sizeof (fifo) / sizeof (fifo[0]));
+    fifo_n--;
+    the_blit (1);               /* the catch-up AT the serve: the
+                                 * queue reflects the true remainder */
+    return k;
+}
+
+/* non-blocking: the next queued key or -1; CONSUMES (the callers
+ * unread what they keep) */
+int cs_io_peek_key(void)
+{
+    int k;
+
+    if (!term_ok) return -1;
+    if (npush > 0) return pushed[--npush];   /* CONSUMES (the io_vms/
+                                * curses contract: the funnel's
+                                * unread-after-peek pattern) */
+    the_pump (0);
+    if (fifo_n == 0) return -1;
+    k = fifo[fifo_head];
+    fifo_head = (fifo_head + 1)
+        % (int) (sizeof (fifo) / sizeof (fifo[0]));
+    fifo_n--;
+    return k;
+}
+
+/* push a TRANSLATED code back (LIFO, on top of the fifo) */
+void cs_io_unread_key(int k)
+{
+    if (npush < (int) (sizeof (pushed) / sizeof (pushed[0])))
+    {
+        pushed[npush++] = k;
+    }
+}
+
+#endif /* AMIGA */
