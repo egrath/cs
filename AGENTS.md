@@ -2957,6 +2957,17 @@ repaints its own regions).
   #ifndef (the default 16 = the VAX-approved value); the Amiga
   build passes -DCS_REPAINT_EVERY=8 (the band blit is cheap — the
   user found the 16-pass message "jumps" too coarse on the Amiga).
+- **THE ESC-INTERRUPT BUG (the user's hardware report)**: the ESC
+  key does not cancel a running ;R on the Amiga.  The whole chain
+  traced on paper (the rawcode 0x45 -> 27 -> the fifo -> the
+  per-pass peek + cs_poll_escape's in-formula poll — BOTH consume
+  it) with every link matching TextStar's proven shape — so: the
+  TRACE BUILD (make -f Makefile.amiga trace -> build.amiga/
+  cstrace): io_amiga.c compiles with -DCS_AMIGA_TRACE and appends
+  every pump message (class/code/qual), every translate result and
+  every read/peek return to cs_trace.log.  One run + one log tells
+  which link breaks (no message delivered / the filter ate it / a
+  wrong translate / the fifo never drained / the consumer blind).
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV

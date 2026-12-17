@@ -136,6 +136,30 @@ static int npush = 0;
 
 int CS_COLS = 80, CS_LINES = 24;
 
+#ifdef CS_AMIGA_TRACE
+/* the ESC-trace instrument (the ESC-does-not-interrupt hunt): every
+ * pump message, every translate result, every read/peek return is
+ * appended to cs_trace.log when built with -DCS_AMIGA_TRACE.
+ * Absent from the normal build. */
+#include <stdio.h>
+#include <stdarg.h>
+static FILE *trc = NULL;
+static void trc_log(const char *fmt, ...)
+{
+    va_list ap;
+    if (trc == NULL) trc = fopen("cs_trace.log", "a");
+    if (trc == NULL) return;
+    va_start(ap, fmt);
+    vfprintf(trc, fmt, ap);
+    va_end(ap);
+    fflush(trc);
+}
+#define TRC trc_log
+#else
+static void trc_log(const char *fmt, ...) { fmt = fmt; }
+#define TRC trc_log
+#endif
+
 static void the_fatal (char *why);
 static void the_geometry (void);
 static void the_blit (int sync);
@@ -482,6 +506,9 @@ static void the_pump (int block)
         while ((im = (struct IntuiMessage *)
             GetMsg (the_window->UserPort)) != NULL)
         {
+            TRC("pump: class=%04lx code=%04x qual=%08lx\n",
+                (unsigned long) im->Class, (unsigned long) im->Code,
+                (unsigned long) im->Qualifier);
             if (im->Class == IDCMP_REFRESHWINDOW)
             {
                 /* the re-exposure repair: the imagery comes from
@@ -508,6 +535,8 @@ static void the_pump (int block)
             ie.ie_EventAddress = *(APTR *) im->IAddress;
             ReplyMsg ((struct Message *) im);
             the_translate (code, qual, &ie);
+            TRC("pump: translated raw=%04x (fifo_n=%d)\n",
+                (unsigned long) code, fifo_n);
             if (fifo_n >= (int) (sizeof (fifo)
                 / sizeof (fifo[0])))
             {
@@ -551,10 +580,13 @@ static void the_translate (UWORD code, ULONG qual,
     }
     if (k != 0)
     {
+        TRC("translate: fixed code=%04x -> %d\n",
+            (unsigned long) code, k);
         fifo_push (k);
         return;
     }
     n = MapRawKey (ie, buf, (WORD) sizeof (buf), NULL);
+    TRC("translate: raw=%04x mapraw n=%d\n", (unsigned long) code, n);
     for (i = 0; i < n; i++)
     {
         fifo_push ((int) (unsigned char) buf[i]);
@@ -569,13 +601,19 @@ int cs_io_read_key(void)
     int k;
 
     if (!term_ok) return -1;
-    if (npush > 0) return pushed[--npush];
+    if (npush > 0)
+    {
+        k = pushed[--npush];
+        TRC("read: pushback %d\n", k);
+        return k;
+    }
     the_pump (1);
     if (fifo_n == 0) return -1;
     k = fifo[fifo_head];
     fifo_head = (fifo_head + 1)
         % (int) (sizeof (fifo) / sizeof (fifo[0]));
     fifo_n--;
+    TRC("read: %d (fifo_n=%d)\n", k, fifo_n);
     the_blit (1);               /* the catch-up AT the serve: the
                                  * queue reflects the true remainder */
     return k;
@@ -588,7 +626,12 @@ int cs_io_peek_key(void)
     int k;
 
     if (!term_ok) return -1;
-    if (npush > 0) return pushed[--npush];   /* CONSUMES (the io_vms/
+    if (npush > 0)
+    {
+        int k = pushed[--npush];
+        TRC("peek: pushback %d\n", k);
+        return k;
+    }                                   /* CONSUMES (the io_vms/
                                 * curses contract: the funnel's
                                 * unread-after-peek pattern) */
     the_pump (0);
@@ -597,6 +640,7 @@ int cs_io_peek_key(void)
     fifo_head = (fifo_head + 1)
         % (int) (sizeof (fifo) / sizeof (fifo[0]));
     fifo_n--;
+    TRC("peek: %d (fifo_n=%d)\n", k, fifo_n);
     return k;
 }
 

@@ -3075,3 +3075,13 @@ PREVIOUS BATCH (5 items, verified):
 - THE AMIGA STACK: vbcc's startup reads __stack (size_t, in
   io_amiga.c, 32768) — no launch command needed (the user's
   verified mechanism).
+- THE ESC-INTERRUPT BUG (the user's hardware report, the Amiga):
+  the ESC does not cancel a running ;R.  The whole chain traced on
+  paper — every link matches TextStar's proven shape; the two
+  consumers (the per-pass peek + cs_poll_escape) both handle 27 on
+  paper.  THE INSTRUMENT: make -f Makefile.amiga trace ->
+  build.amiga/cstrace — io_amiga.c with -DCS_AMIGA_TRACE logs every
+  pump message/translate result/read+peek return to cs_trace.log
+  (a lazy FILE*, the vfprintf pattern; C89).  One VAX run + the log
+  decides: no RAWKEY delivered / the filter / a wrong translate /
+  the fifo undrained / the consumer blind.

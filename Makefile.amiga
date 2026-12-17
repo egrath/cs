@@ -37,6 +37,21 @@ OBJS = $(BUILDDIR)/io_amiga.o $(BUILDDIR)/tests.o \
 
 all : $(BUILDDIR)/cs
 
+# the ESC-trace build (the ESC-does-not-interrupt hunt): io_amiga.c
+# compiles with -DCS_AMIGA_TRACE; the app then appends every pump
+# message / translate result / read+peek return to cs_trace.log.
+
+IO_TRACE = $(BUILDDIR)/io_trace.o
+
+trace : $(BUILDDIR)/cstrace
+
+$(BUILDDIR)/cstrace : $(subst $(BUILDDIR)/io_amiga.o,$(IO_TRACE),$(OBJS))
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(LFLAGS) -o $@ $(subst $(BUILDDIR)/io_amiga.o,$(IO_TRACE),$(OBJS))
+
+$(IO_TRACE) : $(SRCDIR)/io_amiga.c $(SRCDIR)/cs.h
+	@test -d $(BUILDDIR) || mkdir -p $(BUILDDIR)
+	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(CFLAGS) -DCS_AMIGA_TRACE -c $(SRCDIR)/io_amiga.c -o $@
+
 $(BUILDDIR)/cs : $(OBJS)
 	VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH $(VC) $(LFLAGS) -o $@ $(OBJS)
 
