@@ -10,10 +10,11 @@
 # THE TARGET MACHINE is the A1200 (68EC020): -O4 -speed -cpu=68020.
 # OS 2.0+ runs the same binary on lesser machines.
 #
-# STACK: CalcStar's parser recursion wants ~24 KB - the 2.0 Shell
-# default is far below: launch with "stack 24000" (or from a script
-# that sets it). TextStar's 16K note is NOT enough for the
-# spreadsheet's deep expressions.
+# STACK: the vbcc startup reads __stack (io_amiga.c, 32768) - no
+# "stack N" launch command needed (the parser recursion wants ~24 KB).
+#
+# CS_REPAINT_EVERY=8: the settle loop's repaint dial (the default
+# 16 is the VAX-approved value; the Amiga's band blit is cheap).
 #
 # TESTS.OBJ compiles at -O0: the 4000-line run_tests chokes
 # optimizing compilers (the DEC C 6.4 lesson, applied pre-emptively).
@@ -21,7 +22,8 @@
 VBCC	= $(HOME)/opt/vbcc
 VC	= $(VBCC)/bin/vc
 NDKINC	= $(VBCC)/NDK_3.9/Include/include_h
-CFLAGS	= +aos68k -I$(NDKINC) -I. -DAMIGA -O4 -speed -cpu=68020
+CFLAGS	= +aos68k -I$(NDKINC) -I. -DAMIGA -DCS_REPAINT_EVERY=8 \
+	-O4 -speed -cpu=68020
 LFLAGS	= +aos68k			# the link runs WITHOUT the
 					# optimizer flags (vlink's
 					# pass-limit advisory is noise)

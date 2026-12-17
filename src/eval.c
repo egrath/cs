@@ -29,8 +29,13 @@ void cs_mark_sheet_change(void)
 #define CS_MAX_PASSES 1000000
 /* the settle loop repaints every CS_REPAINT_EVERY-th changed pass
  * (plus the final state) - a VAX pays ~400 ms of SMG$PUT_CHARS per
- * grid paint; the ESC poll stays per pass (the interrupt untouched) */
+ * grid paint; the ESC poll stays per pass (the interrupt untouched).
+ * A per-build dial (2026-12-17): the Amiga's band blit is cheap, so
+ * Makefile.amiga tightens it (-DCS_REPAINT_EVERY=8); the default 16
+ * is the VAX-approved value */
+#ifndef CS_REPAINT_EVERY
 #define CS_REPAINT_EVERY 16
+#endif
 
 /* re-evaluate a single numeric cell (input-formula cells excluded) */
 /* error-cell queue: filled by the last Recalculate, in the same order

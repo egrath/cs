@@ -3068,3 +3068,10 @@ PREVIOUS BATCH (5 items, verified):
   verbatim TextStar shape).  The stack held (32768); no crash.
   LESSON: when reducing a proven file, audit every called helper's
   SIDE EFFECTS — "the styles" were two jobs in one function.
+- THE REPAINT DIAL (2026-12-17): CS_REPAINT_EVERY now a per-build
+  #ifndef in eval.c (default 16 = the VAX-approved); the Amiga
+  build passes -DCS_REPAINT_EVERY=8 (the band blit is cheap; the
+  16-pass message "jumps" felt too coarse on the Amiga).
+- THE AMIGA STACK: vbcc's startup reads __stack (size_t, in
+  io_amiga.c, 32768) — no launch command needed (the user's
+  verified mechanism).

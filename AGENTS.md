@@ -2940,9 +2940,10 @@ repaints its own regions).
   conflict — both cannot be silent with this shape); the (void)
   casts are avoided in io_amiga.c itself (TextStar's note: vbcc
   trips on them there).
-- THE STACK: launch with "stack 24000" (the parser recursion; MORE
-  than TextStar's 16K note) — the AmigaOS Shell default would die
-  on a deep formula.
+- THE STACK: the vbcc startup reads __stack (io_amiga.c, 32768)
+  and grows the process stack itself — no launch command needed
+  (the user's verified mechanism, 2026-12-17; the parser recursion
+  wants ~24 KB).
 - **THE FIRST HARDWARE PASS (the user, 2026-12-17)**: the screen
   opened (the bar showed "CalcStar") but the CONTENT was blank -
   THE INK BUG: my adaptation dropped the_style's PEN half along
@@ -2952,6 +2953,10 @@ repaints its own regions).
   the normal ink set after the init's blank fill) - the verbatim
   TextStar shape.  The remainder of the pass: the stack held
   (32768), no crash, the port structurally sound.
+- THE REPAINT DIAL (2026-12-17): CS_REPAINT_EVERY is a per-build
+  #ifndef (the default 16 = the VAX-approved value); the Amiga
+  build passes -DCS_REPAINT_EVERY=8 (the band blit is cheap — the
+  user found the 16-pass message "jumps" too coarse on the Amiga).
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV

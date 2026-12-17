@@ -34,10 +34,9 @@
  *     coalescing check see phantom input).  The peek CONSUMES (the
  *     io_vms/curses contract; the callers unread what they keep).
  *
- *     THE STACK: CalcStar's parser recursion wants ~24 KB - the
- *     AmigaOS 2.0 Shell default is far below: launch with "stack
- *     24000" (or from a script that sets it), MORE than TextStar's
- *     16K note (the spreadsheet evaluates deep expressions).
+ *     THE STACK: the vbcc startup reads __stack (defined below,
+ *     32768) and grows the process stack itself - no "stack N"
+ *     command needed (the parser recursion wants ~24 KB).
  *
  *     THE BUILD (cross, on the UNIX host - vbcc + the NDK 3.9):
  *         make -f Makefile.amiga
@@ -55,9 +54,16 @@
  * ####################################################################### */
 
 #include <stdlib.h>
+#include "stddef.h"
 #include "cs.h"
 
 #ifdef AMIGA
+
+/* THE STACK (the user's verified vbcc mechanism, 2026-12-17): the
+ * startup code reads this symbol and grows the process stack - no
+ * "stack N" command needed at launch.  The parser recursion wants
+ * ~24 KB; 32768 is comfortable. */
+size_t __stack = 32768;
 
 #include <exec/types.h>
 #include <exec/ports.h>
