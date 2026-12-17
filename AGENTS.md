@@ -2980,10 +2980,23 @@ repaints its own regions).
   even on an empty band — a pure cs_io_move + refresh moves it);
   the drawn position is tracked separately from the core's
   crow/ccol.  Steady (the curs_set(1) equivalent).
+- **THE SCREEN-BAR MENUS (the user's spec, 2026-12-17)**: the
+  classic Intuition strip (the TextStar menu machinery) — File/
+  View/Commands/Misc; the picked item INJECTS its key sequence
+  into the backend's fifo — "just as if the user typed the keys"
+  (the core sees keyboard input; the injection needs no escape
+  prefix: our plain-ESC injection is the correct cancel at every
+  context).  File: Help/Load/Merge/Save/Print/Space/Quit (;h l m s
+  p ? q); View: Extend/Lock (;* ;=); Commands: Auto/Copy/Delete/
+  Edge/Format/Insert/Order/Recalc/What/Go/Sort (;a c d e f i o r w
+  g #); Misc: Insert (;i)/Cursor Position (@)/Data Toggle (^)/
+  Cancel (ESC).  The window carries IDCMP_MENUPICK; SetMenuStrip
+  at init, ClearMenuStrip before the close; the pump's MENUPICK
+  branch queues the keys.  No core change.
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV
-  round trip on an AmigaDOS volume.
+  round trip on an AmigaDOS volume, THE MENU PICKS (every item).
 - VERIFIED: the cross build + link clean on this machine
   (build.amiga/cs, 338 KB); --test all pass; the four compilers
   zero-warning; both stub gates (ULTRIX + VMS) green — the ULTRIX

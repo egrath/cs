@@ -74,6 +74,7 @@
  * ~24 KB; 32768 is comfortable. */
 size_t __stack = 32768;
 
+#include <string.h>
 #include <exec/types.h>
 #include <exec/ports.h>
 #include <exec/lists.h>
@@ -144,6 +145,65 @@ static int fifo_n, fifo_head;
 static int pushed[8];
 static int npush = 0;
 
+/* THE SCREEN-BAR MENUS (the classic Intuition strip, the user's
+ * spec 2026-12-17): the picked item INJECTS its key sequence into
+ * the backend's fifo - "just as if the user typed the keys" (the
+ * TextStar menu machinery, minus the separator/About sentinels:
+ * CalcStar's four menus are all real items). */
+struct menudata {
+    char        *label;
+    char        *shortcut;
+    int         nkeys;
+    unsigned char keys[2];
+};
+
+static struct menudata menu_file[] = {
+    { "Help",   ";h", 2, { ';', 'h' } },
+    { "Load",   ";l", 2, { ';', 'l' } },
+    { "Merge",  ";m", 2, { ';', 'm' } },
+    { "Save",   ";s", 2, { ';', 's' } },
+    { "Print",  ";p", 2, { ';', 'p' } },
+    { "Space",  ";?", 2, { ';', '?' } },
+    { "Quit",   ";q", 2, { ';', 'q' } },
+    { NULL, NULL, 0, { 0, 0 } }
+};
+static struct menudata menu_view[] = {
+    { "Extend", ";*", 2, { ';', '*' } },
+    { "Lock",   ";=", 2, { ';', '=' } },
+    { NULL, NULL, 0, { 0, 0 } }
+};
+static struct menudata menu_commands[] = {
+    { "Auto",   ";a", 2, { ';', 'a' } },
+    { "Copy",   ";c", 2, { ';', 'c' } },
+    { "Delete", ";d", 2, { ';', 'd' } },
+    { "Edge",   ";e", 2, { ';', 'e' } },
+    { "Format", ";f", 2, { ';', 'f' } },
+    { "Insert", ";i", 2, { ';', 'i' } },
+    { "Order",  ";o", 2, { ';', 'o' } },
+    { "Recalc", ";r", 2, { ';', 'r' } },
+    { "What",   ";w", 2, { ';', 'w' } },
+    { "Go",     ";g", 2, { ';', 'g' } },
+    { "Sort",   ";#", 2, { ';', '#' } },
+    { NULL, NULL, 0, { 0, 0 } }
+};
+static struct menudata menu_misc[] = {
+    { "Insert",             ";i", 2, { ';', 'i' } },
+    { "Cursor Position",    "@",  1, { '@' } },
+    { "Data Toggle",        "^",  1, { '^' } },
+    { "Cancel",             "ESC", 1, { 27 } },
+    { NULL, NULL, 0, { 0, 0 } }
+};
+static char *menu_titles[4] = { "File  ", "View  ", "Commands  ",
+    "Misc  " };
+static struct menudata *menu_items[4] = { menu_file, menu_view,
+    menu_commands, menu_misc };
+#define MENU_COUNT  4
+#define ITEM_MAX    11      /* the Commands menu's size */
+
+static struct Menu    the_menus[MENU_COUNT];
+static struct MenuItem the_mitems[MENU_COUNT][ITEM_MAX];
+static struct IntuiText the_mtexts[MENU_COUNT][ITEM_MAX][2];
+
 int CS_COLS = 80, CS_LINES = 24;
 
 #ifdef CS_AMIGA_TRACE
@@ -169,6 +229,8 @@ static void trc_log(const char *fmt, ...)
 static void trc_log(const char *fmt, ...) { fmt = fmt; }
 #define TRC trc_log
 #endif
+
+static void build_menus (void);
 
 static void the_fatal (char *why);
 static void the_geometry (void);
@@ -319,6 +381,85 @@ static void paint (int y, int x, const char *s, int len, int attr)
     }
 }
 
+/* compose the menu strip from the data tables: each pull-down's
+ * width from its widest label+shortcut row, each item's select box
+ * with the two-element IntuiText chain (the label left-aligned, the
+ * shortcut right-aligned), the titles laid out with the running-
+ * LeftEdge idiom - then SetMenuStrip (the strip renders in the
+ * screen's title bar; the bar stays draggable).  Topaz is
+ * monospaced: the pixel widths are the character counts times
+ * tf_XSize.  Re-runnable: the structs are static and re-filled. */
+static void build_menus (void)
+{
+    int m, i, wpx, itemh;
+    struct MenuItem *items;
+    struct IntuiText *texts;
+
+    itemh = the_font->tf_YSize + 2;     /* the item box's vertical pad */
+    {
+        int runx = 0;
+        for (m = 0; m < MENU_COUNT; m++)
+        {
+            wpx = 0;
+            for (i = 0; menu_items[m][i].label != NULL; i++)
+            {
+                int cw = ((int) strlen (menu_items[m][i].label)
+                    + (int) strlen (menu_items[m][i].shortcut) + 4)
+                    * (int) the_font->tf_XSize;
+                if (cw > wpx) wpx = cw;
+            }
+            items = the_mitems[m];
+            for (i = 0; menu_items[m][i].label != NULL; i++)
+            {
+                items[i].NextItem =
+                    (menu_items[m][i + 1].label != NULL)
+                    ? &items[i + 1] : NULL;
+                items[i].LeftEdge = 0;
+                items[i].TopEdge = (WORD) (i * itemh);
+                items[i].Width = (WORD) wpx;
+                items[i].Height = (WORD) itemh;
+                items[i].MutualExclude = 0;
+                items[i].Flags = ITEMTEXT | ITEMENABLED | HIGHCOMP;
+                items[i].Command = 0;
+                items[i].SubItem = NULL;
+                items[i].NextSelect = 0;
+                texts = &the_mtexts[m][i][0];
+                items[i].ItemFill = (APTR) texts;
+                items[i].SelectFill = NULL;
+                texts[0].NextText = &texts[1];
+                texts[0].DrawMode = JAM2;
+                texts[0].FrontPen = 0;
+                texts[0].BackPen = 1;
+                texts[0].LeftEdge = 4;
+                texts[0].TopEdge = (itemh - the_font->tf_YSize) / 2;
+                texts[0].IText = (UBYTE *) menu_items[m][i].label;
+                texts[1].NextText = NULL;
+                texts[1].DrawMode = JAM2;
+                texts[1].FrontPen = 0;
+                texts[1].BackPen = 1;
+                texts[1].LeftEdge = (WORD) (wpx
+                    - ((int) strlen (menu_items[m][i].shortcut) + 1)
+                    * (int) the_font->tf_XSize);
+                texts[1].TopEdge = (itemh - the_font->tf_YSize) / 2;
+                texts[1].IText =
+                    (UBYTE *) menu_items[m][i].shortcut;
+            }
+            the_menus[m].NextMenu =
+                (m + 1 < MENU_COUNT) ? &the_menus[m + 1] : NULL;
+            the_menus[m].LeftEdge = (WORD) runx;
+            the_menus[m].TopEdge = 0;
+            the_menus[m].Width = (WORD) (TextLength (rp,
+                menu_titles[m], (long) strlen (menu_titles[m])) + 8);
+            the_menus[m].Height = (WORD) itemh;
+            the_menus[m].Flags = MENUENABLED;
+            the_menus[m].MenuName = (BYTE *) menu_titles[m];
+            the_menus[m].FirstItem = items;
+            runx += the_menus[m].Width;
+        }
+    }
+    SetMenuStrip (the_window, &the_menus[0]);
+}
+
 /* ============ the cs_io_ surface ============ */
 
 void cs_io_init(void)
@@ -364,7 +505,7 @@ void cs_io_init(void)
     nw.Height = the_screen->Height - (the_screen->BarHeight + 1);
     nw.DetailPen = -1;
     nw.BlockPen = -1;
-    nw.IDCMPFlags = IDCMP_RAWKEY;       /* no menus: keys only */
+    nw.IDCMPFlags = IDCMP_RAWKEY | IDCMP_MENUPICK;
     nw.Flags = BORDERLESS | SMART_REFRESH | NOCAREREFRESH | ACTIVATE;
     nw.FirstGadget = NULL;
     nw.CheckMark = NULL;
@@ -400,6 +541,7 @@ void cs_io_init(void)
     SetFont (&orp, the_font);
 
     the_geometry ();
+    build_menus ();
     SetAPen (&orp, 0);
     SetDrMd (&orp, JAM1);
     RectFill (&orp, 0, 0, (long) the_window->Width - 1,
@@ -430,6 +572,8 @@ void cs_io_done(void)
     }
     if (the_window != NULL)
     {
+        ClearMenuStrip (the_window);    /* before the close: the strip
+                                         * is bound to the window */
         CloseWindow (the_window);
         the_window = NULL;
     }
@@ -557,6 +701,33 @@ static void the_pump (int block)
                 blit_y1 = 0;
                 blit_y2 = the_window->Height - 1;
                 the_blit (0);
+                continue;
+            }
+            if (im->Class == IDCMP_MENUPICK)
+            {
+                /* THE MENU INJECTION: the picked item queues its
+                 * key sequence - the core processes them exactly
+                 * as if typed (the user's rule: "just as if the
+                 * user typed in the corresponding keys").  No
+                 * escape prefix: CalcStar's injected ESC is the
+                 * correct cancel at EVERY context (harmless idle,
+                 * aborts an open prompt). */
+                UWORD mcode = im->Code;
+                int mn = MENUNUM (mcode);
+                int ni = ITEMNUM (mcode);
+                int j;
+
+                ReplyMsg ((struct Message *) im);
+                if (mn < MENU_COUNT && ni < ITEM_MAX
+                    && menu_items[mn][ni].label != NULL
+                    && menu_items[mn][ni].nkeys > 0)
+                {
+                    for (j = 0; j < menu_items[mn][ni].nkeys; j++)
+                    {
+                        fifo_push ((int)
+                            menu_items[mn][ni].keys[j]);
+                    }
+                }
                 continue;
             }
             if (im->Class != IDCMP_RAWKEY

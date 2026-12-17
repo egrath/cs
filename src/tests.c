@@ -1827,7 +1827,8 @@ void cs_run_tests(void)
         cs_clear_all();
         cs_commit_entry(0, 2, "ROW()!");              /* A3 = 6 */
         if (tread(0, 2)->val.nd[0] != 6)
-            { printf("FAIL ROW! commit (%d)\n", tread(0, 2)->val.nd[0]);
+            { printf("FAIL ROW! commit (%d)\n",
+                     (int) tread(0, 2)->val.nd[0]);
               fails++; }
         else printf("ok   ROW()! commits as FACT(3) = 6\n");
         curRow = 0; curCol = 4;                       /* the cursor away */

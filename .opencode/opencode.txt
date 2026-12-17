@@ -3097,3 +3097,9 @@ PREVIOUS BATCH (5 items, verified):
   surface, the checklist items you SKIP still name real features —
   "complement-cell cursor" was one and I'd dismissed it in a
   comment.
+- THE SCREEN-BAR MENUS (the user's spec, 2026-12-17): the Intuition
+  strip (TextStar's machinery minus the separator/About): File/
+  View/Commands/Misc, the picks INJECT the keys into the fifo (no
+  escape prefix — our ESC injection is correct at every context).
+  IDCMP_MENUPICK + SetMenuStrip/ClearMenuStrip; ITEM_MAX 11 (the
+  Commands menu).  No core change.
