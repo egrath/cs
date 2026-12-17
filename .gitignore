@@ -17,6 +17,8 @@ CALCSTAR.PRN
 /build.dos/
 /build.ultrix/
 /build.vmscheck/
+/build.amiga/
+/buildno.h
 /build_vms/
 /calcstar
 /tdta*
