@@ -3137,3 +3137,16 @@ PREVIOUS BATCH (5 items, verified):
   (reset winRow/winCol/curRow/curCol per block!); the spans are
   [x, x+w+1) with the gap left; cs_click_nav computes the layout
   itself (headless never painted — line_rows was 0!).
+- THE MOUSE-CLICK NAVIGATION VERIFIED (2026-12-17) + the RIGHT-
+  BUTTON '@' IDEA DECLINED (the user): the MENUVERIFY design
+  (NDC-verified: Intuition asks; MENUCANCEL suppresses; during an
+  entry the right press injects '@') was sound but the trade —
+  the menus unreachable mid-entry — was not taken.  Do not
+  re-propose without the user's re-opening.
+- **THE AMIGA BATCH COMPLETE (2026-12-17)**: the backend, the ink,
+  the input cursor, the keys, the menus (two-ESC prefix), the
+  click navigation, the repaint dial, the self-setting stack —
+  all hardware-verified; merged to master + pushed (the eighth
+  branch-rule batch).  OPEN items: the --test AN_BadFreeAddr
+  alert (the plan recorded); the peek's zero-timeout (the VMS/
+  Amiga checklist item).

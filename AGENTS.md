@@ -3001,6 +3001,20 @@ repaints its own regions).
   prefix is correct everywhere (TextStar needed context-awareness
   only because their prefix key was a live command in main; ours
   never is).  No core change.
+- **THE MOUSE-CLICK NAVIGATION VERIFIED** (the user, 2026-12-17:
+  "looks good") — the clicked visible cell becomes the cursor.
+- **THE RIGHT-BUTTON '@' IDEA: ANALYZED AND DECLINED** (the user,
+  2026-12-17) — the design existed and was sound: IDCMP_MENUVERIFY
+  (the NDK-verified V36 mechanism: Intuition ASKS the window on a
+  menu press; a MENUCANCEL reply suppresses the strip) + a tiny
+  cs_want_menu() predicate (0 during an entry): during an entry the
+  right press injects '@' (the coordinate insertion the user
+  wanted: "+", left-click a cell, right-click -> "+B3"), otherwise
+  the menus open as today.  DECLINED because of the trade: while
+  an entry is pending the menu strip is unreachable (File->Save
+  mid-entry would need ESC first).  A shift+right menu-forcer was
+  offered and declined with it.  Do not re-propose without the
+  user's re-opening.
 - THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
   the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
   NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV
