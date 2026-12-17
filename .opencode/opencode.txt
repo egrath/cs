@@ -3060,3 +3060,11 @@ PREVIOUS BATCH (5 items, verified):
 - VERIFIED: the cross build+link clean; --test all pass; four
   compilers zero-warning; both stub gates; idle gate MATCH.  The
   branch awaits the Amiga hardware pass (the branch rule).
+- THE FIRST AMIGA PASS (2026-12-17): the screen opened, the content
+  BLANK — the ink bug: my adaptation dropped the_style's PEN half
+  with the soft-style half; the init's blank fill left APen at the
+  background and all Text() drew invisible ink.  FIX: the_style's
+  pen half at every run flush + the init's post-blank ink (the
+  verbatim TextStar shape).  The stack held (32768); no crash.
+  LESSON: when reducing a proven file, audit every called helper's
+  SIDE EFFECTS — "the styles" were two jobs in one function.

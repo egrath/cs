@@ -2943,10 +2943,19 @@ repaints its own regions).
 - THE STACK: launch with "stack 24000" (the parser recursion; MORE
   than TextStar's 16K note) — the AmigaOS Shell default would die
   on a deep formula.
-- THE CHECKLIST (the first Amiga hardware pass): the Ctrl+letter
-  mapping, the pen-swap reverse on topaz, the cursor marks, PAL
-  (80x32) vs NTSC (80x25) geometry, a big ;R under the stack, the
-  CSD/CSV round trip on an AmigaDOS volume.
+- **THE FIRST HARDWARE PASS (the user, 2026-12-17)**: the screen
+  opened (the bar showed "CalcStar") but the CONTENT was blank -
+  THE INK BUG: my adaptation dropped the_style's PEN half along
+  with the (unneeded) soft-style half; the init's blank fill left
+  the APen at the background pen and every Text() drew invisible
+  ink.  FIX: the pen half restored (the_style at every run flush +
+  the normal ink set after the init's blank fill) - the verbatim
+  TextStar shape.  The remainder of the pass: the stack held
+  (32768), no crash, the port structurally sound.
+- THE CHECKLIST (the next Amiga pass): the Ctrl+letter mapping,
+  the pen-swap reverse on topaz, the cursor marks, PAL (80x32) vs
+  NTSC (80x25) geometry, a big ;R under the stack, the CSD/CSV
+  round trip on an AmigaDOS volume.
 - VERIFIED: the cross build + link clean on this machine
   (build.amiga/cs, 338 KB); --test all pass; the four compilers
   zero-warning; both stub gates (ULTRIX + VMS) green — the ULTRIX

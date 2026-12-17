@@ -160,6 +160,26 @@ static void the_geometry (void)
 
 /* ---- the run collector + the blit ---- */
 
+/* the pen half of TextStar's the_style (the soft-style half is not
+ * needed: CalcStar has two attributes): the ink set per run flush -
+ * the init's blank fill leaves the APen at the BACKGROUND pen, and
+ * text drawn without the ink set is invisible (the first Amiga
+ * pass's empty screen!) */
+static void the_style (int attr)
+{
+    if (attr == CS_ATTR_REVERSE)
+    {
+        SetAPen (&orp, 0);
+        SetBPen (&orp, 1);
+    }
+    else
+    {
+        SetAPen (&orp, 1);
+        SetBPen (&orp, 0);
+    }
+    SetDrMd (&orp, JAM2);
+}
+
 static void run_flush (void)
 {
     long x, y;
@@ -167,6 +187,7 @@ static void run_flush (void)
     if (!pend_live) return;
     pend_live = 0;
     if (!term_ok || pend_n == 0) return;
+    the_style (pend_attr);
     x = (long) (pend_col * the_font->tf_XSize);
     y = (long) (pend_row * the_font->tf_YSize
         + the_font->tf_Baseline);
@@ -313,7 +334,9 @@ void cs_io_init(void)
     SetDrMd (&orp, JAM1);
     RectFill (&orp, 0, 0, (long) the_window->Width - 1,
         (long) the_window->Height - 1);         /* a blank board */
-    SetDrMd (&orp, JAM2);
+    the_style (CS_ATTR_NORMAL);                 /* the INK for the
+                                 * first paint (the blank fill left
+                                 * the APen at the background!) */
     blit_y1 = 0;
     blit_y2 = the_window->Height - 1;
     term_ok = 1;
