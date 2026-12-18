@@ -3254,3 +3254,19 @@ PREVIOUS BATCH (5 items, verified):
   the hardware shows Intuition ignoring Detail/Block for the custom
   bar, fall back to OpenScreenTags + SA_Pens.  vbcc build clean
   (only the documented 91/153 quirks); all standing gates green.
+- THE LN(10) TYPED CONSTANT (2026-12-18, branch ln10const): the
+  user's Amiga report - the FIRST +PI() of a session ~14 s, later
+  ones instant.  The cost was the ln(10) BOOTSTRAP: ensure_const's
+  atanh series 2*sum z^(2n+1)/(2n+1), z=9/11 needs ~460 terms at
+  40 digits (~1400 heavy mul/div on the 68EC020); pi itself was
+  already a typed string.  THE FIX (user decision (a), zero-risk):
+  ln(10) typed - the digits are THE SERIES' OWN OUTPUT dumped from
+  the running engine (ndig=40 exp10=1 ...07394) and frozen; the
+  machine value differs from TRUE ln(10) at the 38th place, so an
+  external reference string would have CHANGED the engine - the
+  series' own output changes nothing (byte-for-byte verified).
+  LN10H unchanged; the dump hook removed.  FLAGGED: ln(10) joins
+  pi/e as typed constants, first principles in spirit.  PROOF:
+  --test byte-identical; the 38-decimal differential 201 values
+  0 outside 2e-29; the first ln(10) now ~0.000 s.  All gates green
+  incl. the Amiga cross build.

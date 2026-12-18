@@ -3123,6 +3123,46 @@ specified):
   Intuition used hardcoded bar pens for a custom screen instead of
   Detail/Block, the fallback is `OpenScreenTags` + `SA_Pens`
   (BARDETAILPEN/BARBLOCKPEN mapping).  The hardware pass decides.
+
+## THE LN(10) TYPED CONSTANT (user decision (a), 2026-12-18, branch
+## "ln10const")
+
+**WHY**: the user's Amiga report — the FIRST `+PI()` of a session
+took ~14 s, every later one instant.  The chain: `csn_pi` →
+`ensure_trig_set` → `ensure_const`, which built SR10 (cheap Newton)
+and **ln(10) from the atanh series** `2·Σ z^(2n+1)/(2n+1)`, z = 9/11
+— which converges slowly: ~460 terms at 40-digit precision, each two
+full 40-digit mul + one div + one add ≈ ~1400 heavy BCD ops = the
+user's 14 s on the 68EC020 (invisible on the dev machines: a few
+tens of ms).  π itself was ALREADY a typed 64-digit string — the
+cost was the ln(10) bootstrap only.
+
+**THE FIX (option (a), zero-risk)**: ln(10) is now a TYPED constant:
+`csn_parse("2.302585092994045684017991454684364207394", &LN10)`.
+**THE DIGITS ARE THE SERIES' OWN OUTPUT** — dumped from the running
+engine with a one-shot instrumentation inside `ensure_const`
+(ndig=40, exp10=1, the 40 digit bytes) and frozen; a probe verified
+the parse reproduces the dump byte-for-byte.  **THE POINT**: the
+machine value differs from the TRUE ln(10) at the 38th place
+(engine `…4207394`, true `…42076011…`) — a mathematical reference
+string would have CHANGED the engine; the series' own output
+changes nothing.  LN10H = LN10/2 and the rest of the trig set are
+unchanged.  The one-shot dump hook is removed; `ensure_const` now
+parses two strings and runs SR10's Newton only.
+
+FLAGGED (the standing policy): ln(10) joins π and e as a typed
+constant; the first-principles derivation is preserved in spirit —
+the digits ARE the series' honest machine result, not an external
+reference; only the per-session recomputation is skipped.
+
+**THE ZERO-REBASELINE PROOF**: `--test` byte-identical (the exact-
+string pins); `tests/precision_ref.c` vs `precision_ref.py` — the
+38-decimal differential — **201 values, 0 outside the 2e-29
+tolerance**; the timing probe: the first ln(10) now ~0.000 s (the
+series' ~14 s gone on every target incl. the 386 DOS).  All
+standing gates green (four compilers from scratch, both stubs, the
+ASAN gate, the idle gate, maxres in range, the Amiga cross build
+clean).
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid

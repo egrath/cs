@@ -537,32 +537,28 @@ static int sqrt_core(Csn *r, const Csn *a, int snap);
 
 static void ensure_const(void)
 {
-    Csn ten, nine, eleven, two, z, term, sq, s, odd;
+    Csn ten, two;
     if (got_const) return;
     csn_from_int(&ten, 10);
-    csn_from_int(&nine, 9);
-    csn_from_int(&eleven, 11);
-    csn_from_int(&two, 2);
     csn_parse("1e-40", &RCG_TH);
     csn_parse("0.5", &HALF);
 
     sqrt_core(&SR10, &ten, 0);   /* internal constant: no 30-digit snap */
-    /* ln(10) = 2 * sum z^(2n+1)/(2n+1), z = 9/11, computed directly so
-     * nothing depends on an already-computed ln. */
-    csn_div(&z, &nine, &eleven);
-    mkzero(&s);
-    csn_copy(&term, &z);
-    csn_from_int(&odd, 1);
-    for (;;) {
-        Csn t;
-        csn_div(&t, &term, &odd);
-        csn_add(&s, &s, &t);
-        csn_mul(&sq, &term, &z);
-        csn_mul(&term, &sq, &z);
-        csn_add(&odd, &odd, &two);
-        if (csn_cmp(&term, &RCG_TH) < 0) break;
-    }
-    csn_mul(&LN10, &s, &two);      /* ln10 = 2 * s */
+    /* ln(10) is a TYPED constant (user decision 2026-12-18): the digits
+     * below are the SERIES' OWN OUTPUT - ln(10) = 2 * sum
+     * z^(2n+1)/(2n+1), z = 9/11, at 40 digits - dumped from the running
+     * engine and frozen so every downstream digit stays identical
+     * (zero re-baseline; a mathematical reference string would NOT be
+     * the same: the true digits differ from the machine value at the
+     * 38th place).  The runtime series cost ~460 terms of 40-digit
+     * mul/div - the first formula of a session paid ~14 s on the
+     * 68EC020 (the user's report); typing it makes the first call
+     * instant.  Flagged: ln(10) joins pi and e as a typed constant;
+     * the first-principles derivation is preserved in spirit (the
+     * digits ARE the series' honest machine result, not an external
+     * reference). */
+    csn_parse("2.302585092994045684017991454684364207394", &LN10);
+    csn_from_int(&two, 2);
     csn_div(&LN10H, &LN10, &two);
     got_const = 1;
 }
