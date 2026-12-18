@@ -3063,6 +3063,21 @@ repaints its own regions).
   from scratch, both stub links, the ASAN gate, idle gate, the
   skip build passes (three skip lines, all other pins green), the
   v4 instrument strings verified in the LINKED binary.
+- **THE AMIGA VERDICT (the user's hardware test, 2026-12-18): THE
+  HUNT IS CLOSED ON THE TARGET MACHINE.**  The v4 milestone battery
+  ran to **"All tests passed."** ON THE AMIGA — the battery's first
+  completion on real hardware ever — and the shipping binary's
+  interactive session ran BOTH examples to completion:
+  `examples/brainf.csd` (1769 passes, "Hello World!") and
+  `examples/mandel.csd` (11511 passes, the full grid) — the
+  heaviest workloads the app has, on the A1200-class machine.  The
+  three named bugs (the unguarded scan, the word-at-end heap smash,
+  the stack margin) are all dead on the hardware; v3's unreproduced
+  freeze stays attributed (stack margin / build layout — the 64 KiB
+  bump and the per-pin `M:` instrument make a recurrence both
+  unlikely and instantly diagnosable).  `amigatestfix` merged to
+  master and pushed on the user's OK (the ninth batch through the
+  branch rule).
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid

@@ -3230,3 +3230,12 @@ PREVIOUS BATCH (5 items, verified):
   audited guard-by-guard for the freeze - ALL headless paths
   guarded.  All gates green; the v4 binary's instrument strings
   verified in the LINKED binary.
+- THE AMIGA VERDICT (2026-12-18): THE HUNT IS CLOSED ON THE TARGET
+  MACHINE.  The v4 milestone battery ran to "All tests passed." ON
+  THE AMIGA (the battery's first completion on real hardware) and
+  the shipping binary ran BOTH examples: brainf.csd (1769 passes,
+  Hello World!) and mandel.csd (11511 passes, the full grid).  The
+  three named bugs are dead on the hardware; v3's freeze stays
+  attributed (stack margin / layout - the 64KB bump + the per-pin
+  M: instrument).  amigatestfix merged to master and pushed on the
+  user's OK (the ninth batch through the branch rule).
