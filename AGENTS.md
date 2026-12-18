@@ -2968,6 +2968,16 @@ repaints its own regions).
   every read/peek return to cs_trace.log.  One run + one log tells
   which link breaks (no message delivered / the filter ate it / a
   wrong translate / the fifo never drained / the consumer blind).
+  **THE TRACE'S OWN FINDING (the follow-up batch, 2026-12-17)**: the
+  Amiga scan itself was UNGUARDED headless — cs_io_scan_esc opened
+  with the_pump(0) with NO term_ok guard: the --test settle driver
+  (the countdown pin's RECALC settle loop) hit GetMsg on a NULL
+  window — the batch's own regression, caught by inspection when
+  preparing the --test hunt.  ALL THREE scans now carry the guard
+  (the Amiga by inspection, the curses by stdscr, the VMS needs
+  none — its reads are kbd_ok-guarded and the ring is pure).  THE
+  RULE: every new cs_io_ surface entry inherits the headless/
+  uninitialized guards of its siblings.
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid
