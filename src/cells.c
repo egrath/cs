@@ -582,6 +582,17 @@ char *cs_sort_refs(const char *s, int c1, int r1, int c2, int r2,
             /* not a coordinate: a word (fn name etc.) - copy verbatim */
             memcpy(o, st, (size_t) (p - st));
             o += p - st;
+            if (!*p) break;     /* THE WORD-AT-END OVERSHOOT (ASAN gate,
+                                 * 2026-12-18): a string ending in a
+                                 * non-coordinate word left p on the
+                                 * terminator - the fallthrough copied
+                                 * it and stepped p PAST the string, so
+                                 * the loop read foreign heap bytes and
+                                 * kept copying until a zero stopped it
+                                 * (the output buffer overran; under
+                                 * vbcc the smashed chunk freed as
+                                 * AN_BadFreeAddr).  All three text
+                                 * scanners shared the shape. */
         }
         *o++ = *p++;
     }
@@ -709,8 +720,15 @@ static void cs_clear_strings(void)
     int r, i;
     for (r = 0; r < CS_MAXROW; r++) {
         CsRow *rp = &cs_rows[r];
+#ifdef CS_TEST_MILESTONES
+        if (rp->n) { printf("M: clear row %d (%d cells)\n", r + 1, rp->n); fflush(stdout); }
+#endif
         for (i = 0; i < rp->n; i++) {
             Cell *c = cs_ref_ptr(rp->e[i].ref);
+#ifdef CS_TEST_MILESTONES
+            if (c->cont || c->rep || c->strres)
+                { printf("M:   r%d c%d free\n", c->row + 1, c->col + 1); fflush(stdout); }
+#endif
             if (c->cont) { free(c->cont); c->cont = NULL; }
             if (c->rep) { free(c->rep); c->rep = NULL; }
             if (c->strres) { free(c->strres); c->strres = NULL; }
@@ -730,7 +748,13 @@ void cs_clear_all(void)
         cs_rows[r].n = 0;
         cs_rows[r].cap = 0;
     }
+#ifdef CS_TEST_MILESTONES
+    printf("M: clear indexes done\n"); fflush(stdout);
+#endif
     for (r = 0; r < cs_chunks_used; r++) {
+#ifdef CS_TEST_MILESTONES
+        printf("M: clear chunk %d\n", r); fflush(stdout);
+#endif
         free(cs_chunks[r]);
         cs_chunks[r] = NULL;
     }
@@ -872,6 +896,17 @@ char *cs_adjust_refs(const char *s, int dc, int dr)
              * run verbatim.  The letter run is consumed from st to p. */
             memcpy(o, st, (size_t) (p - st));
             o += p - st;
+            if (!*p) break;     /* THE WORD-AT-END OVERSHOOT (ASAN gate,
+                                 * 2026-12-18): a string ending in a
+                                 * non-coordinate word left p on the
+                                 * terminator - the fallthrough copied
+                                 * it and stepped p PAST the string, so
+                                 * the loop read foreign heap bytes and
+                                 * kept copying until a zero stopped it
+                                 * (the output buffer overran; under
+                                 * vbcc the smashed chunk freed as
+                                 * AN_BadFreeAddr).  All three text
+                                 * scanners shared the shape. */
         }
         *o++ = *p++;
     }
@@ -945,6 +980,17 @@ static char *shift_refs_core(const char *s, int iscol, int at, int delta, int ge
             /* not a coordinate: a word (fn name etc.) - copy verbatim */
             memcpy(o, st, (size_t) (p - st));
             o += p - st;
+            if (!*p) break;     /* THE WORD-AT-END OVERSHOOT (ASAN gate,
+                                 * 2026-12-18): a string ending in a
+                                 * non-coordinate word left p on the
+                                 * terminator - the fallthrough copied
+                                 * it and stepped p PAST the string, so
+                                 * the loop read foreign heap bytes and
+                                 * kept copying until a zero stopped it
+                                 * (the output buffer overran; under
+                                 * vbcc the smashed chunk freed as
+                                 * AN_BadFreeAddr).  All three text
+                                 * scanners shared the shape. */
         }
         *o++ = *p++;
     }

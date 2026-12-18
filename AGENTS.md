@@ -2978,6 +2978,52 @@ repaints its own regions).
   none — its reads are kbd_ok-guarded and the ring is pure).  THE
   RULE: every new cs_io_ surface entry inherits the headless/
   uninitialized guards of its siblings.
+- **THE WORD-AT-END HEAP SMASH (the AN_BadFreeAddr root cause, branch
+  "amigatestfix", 2026-12-18, ASAN-proven)**: all THREE text
+  scanners — `cs_sort_refs` (the sort remap), `cs_adjust_refs` (the
+  copy/load adjust) and `shift_refs_core` (the insert/delete shift)
+  — shared the identical bug shape: after copying a non-coordinate
+  WORD verbatim, the fallthrough `*o++ = *p++;` copied the
+  terminator and stepped p PAST the string end, so `while (*p)` read
+  foreign heap bytes and, on the first nonzero one, kept COPYING
+  until a zero stopped it — the output buffer (`strlen*2+16`)
+  overran and the heap was smashed.  SILENT on the dev machines:
+  fresh macOS heap pages are zero-filled, so the byte after the
+  terminator reads 0 and the loop exits.  FATAL under vbcc:
+  AmigaOS's malloc hands back UNCLEARED memory, the byte is nonzero,
+  and the smashed chunk frees as `AN_BadFreeAddr` — the user's
+  recoverable-alert-then-hang, verbatim.  ASAN pinned it exactly:
+  "READ of size 1, 0 bytes after the 7-byte region" = "Apples" (the
+  sort pin's text cont, 6 chars + NUL) in cs_sort_refs.
+  THE FIX: `if (!*p) break;` after each of the three verbatim word
+  copies (the loop's own `*o = '\0'` tail terminates correctly).
+  THE REGRESSION INSTRUMENT (this bug is invisible to result pins —
+  the outputs were byte-identical before and after on macOS):
+  `tests/asan_gate.sh` — the full --test under ASAN with
+  `-ftrivial-auto-var-init=pattern` (every stack local holds
+  deterministic 0xAA garbage, so uninitialized-value luck becomes a
+  loud report; the leak detector stays off — unsupported on this
+  macOS).  A standing batch step whenever string/pointer machinery
+  changes.
+- **THE STALE-OBJECT DOS BUILD (found the same batch)**:
+  `Makefile.wcc` listed `io_curses.obj`, `tests.obj` and the three
+  `fn_*.obj` in OBJS with NO compilation rules — previous DOS builds
+  were carried by stale objects and `rm -rf build.dos` exposed it
+  ("does not exist and cannot be made").  The five rules added
+  (the fn_ trio also on src/val.h); a from-scratch DOS build is now
+  possible and is the gate's real form.
+- **THE MILESTONE BUILD v3 (the Amiga diagnostic, 2026-12-18)**:
+  `tests/amiga_testmilestones.sh` now carries EXACT flag parity with
+  Makefile.amiga (`-DCS_REPAINT_EVERY=8` was missing — the milestone
+  binary must differ from the shipping one in NOTHING but the
+  checkpoints), and the milestones reach INSIDE `cs_clear_all`
+  (`cs_clear_strings` prints every freeing row/cell, then the index
+  phase and each chunk free) — if the Amiga still alerts, the last
+  M: line names the exact free class.  THE OBJECT-GATE LESSON: vbcc
+  -O4 does not store string literals as plain bytes in the .o —
+  verify the instrument by grepping the LINKED binary, not the
+  object (tests.o at -O0 keeps plain literals; the earlier "5 of
+  13" count was the same artifact).
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid

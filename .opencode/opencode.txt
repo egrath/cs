@@ -3185,3 +3185,29 @@ PREVIOUS BATCH (5 items, verified):
   the brackets extended (the \rtest pin + each error eval) + the
   OBJECT GATE: strings tests.o | grep 'M:' must show ALL 13 — the
   strings tool undercounts glued vbcc literals (no ^ anchor).
+- THE WORD-AT-END HEAP SMASH (2026-12-18, amigatestfix): THE
+  AN_BadFreeAddr root cause, ASAN-proven.  cs_sort_refs,
+  cs_adjust_refs and shift_refs_core shared the shape: after a
+  verbatim word copy the fallthrough *o++ = *p++ copied the
+  terminator and stepped PAST the string; while(*p) then read
+  foreign heap bytes and kept copying on the first nonzero one -
+  the output buffer overran and the heap was smashed.  Silent on
+  macOS (fresh pages zero-filled - the byte after the terminator is
+  0), fatal under vbcc (AmigaOS malloc returns UNCLEARED memory -
+  the smashed chunk frees as AN_BadFreeAddr).  ASAN pinned it:
+  READ of size 1, 0 bytes after the 7-byte "Apples" region.  Fix:
+  if (!*p) break; after all three word copies.  INVISIBLE TO RESULT
+  PINS (outputs identical on macOS) - the regression instrument is
+  tests/asan_gate.sh: the full --test under ASAN with
+  -ftrivial-auto-var-init=pattern (deterministic 0xAA locals turn
+  uninitialized-luck into loud reports).  STANDING GATE.
+- THE STALE-OBJECT DOS BUILD: Makefile.wcc had OBJS entries with no
+  rules (io_curses/tests/fn_*); earlier builds ran on stale
+  objects; rm -rf exposed it.  5 rules added; from-scratch DOS now
+  the real gate.
+- MILESTONE v3: exact Makefile.amiga flag parity
+  (-DCS_REPAINT_EVERY=8 was missing) + in-clear milestones
+  (per-row/cell string frees, the index phase, each chunk free) -
+  the next Amiga run names the free class if anything remains.
+  THE OBJECT GATE: vbcc -O4 literals are not plain bytes in the .o -
+  grep the LINKED binary.

@@ -61,6 +61,21 @@ build.dos/print.obj : src/print.c src/cs.h build.dos/buildno.h
 build.dos/cs.obj : src/cs.c src/cs.h build.dos/buildno.h
 	$(CC) $(CFLAGS) -fo=build.dos/cs.obj src/cs.c
 
+build.dos/io_curses.obj : src/io_curses.c src/cs.h build.dos/buildno.h
+	$(CC) $(CFLAGS) -fo=build.dos/io_curses.obj src/io_curses.c
+
+build.dos/tests.obj : src/tests.c src/cs.h build.dos/buildno.h
+	$(CC) $(CFLAGS) -fo=build.dos/tests.obj src/tests.c
+
+build.dos/fn_math.obj : src/fn_math.c src/cs.h src/val.h build.dos/buildno.h
+	$(CC) $(CFLAGS) -fo=build.dos/fn_math.obj src/fn_math.c
+
+build.dos/fn_stats.obj : src/fn_stats.c src/cs.h src/val.h build.dos/buildno.h
+	$(CC) $(CFLAGS) -fo=build.dos/fn_stats.obj src/fn_stats.c
+
+build.dos/fn_eng.obj : src/fn_eng.c src/cs.h src/val.h build.dos/buildno.h
+	$(CC) $(CFLAGS) -fo=build.dos/fn_eng.obj src/fn_eng.c
+
 test : build.dos/calcstar.exe .SYMBOLIC
 	build.dos/calcstar.exe --test
 
