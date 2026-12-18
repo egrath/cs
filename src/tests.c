@@ -409,7 +409,13 @@ void cs_run_tests(void)
             { printf("FAIL SET eval-first e=%d got %s\n", e, g); fails++; }
         else printf("ok   SET(A11,A11+1) evaluates then assigns 6\n");
         /* SET text with the justification escape */
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-rtest\n"); fflush(stdout);
+#endif
         e = cs_eval_formula("+(1>0):SET(A11,\"\\rtest\");\"t\":0", &v, NULL);
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-rtest e=%d\n", e); fflush(stdout);
+#endif
         c = tread(0, 10);
         if (e != 0 || c->type != CE_TEXT || c->just != 'R' ||
             !c->cont || strcmp(c->cont, "test"))
@@ -432,14 +438,32 @@ void cs_run_tests(void)
         else printf("ok   unselected branch did not execute\n");
         /* exactly one value piece */
         cs_clear_all();
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-err7a\n"); fflush(stdout);
+#endif
         e = cs_eval_formula("+(1>0):1;2:0", &v, NULL);
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-err7a e=%d\n", e); fflush(stdout);
+#endif
         if (e != 7) { printf("FAIL two values err %d\n", e); fails++; }
         else printf("ok   two value pieces -> Error 7\n");
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-err7b\n"); fflush(stdout);
+#endif
         e = cs_eval_formula("+(1>0):SET(A11,5):0", &v, NULL);
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-err7b e=%d\n", e); fflush(stdout);
+#endif
         if (e != 7) { printf("FAIL zero values err %d\n", e); fails++; }
         else printf("ok   zero value pieces -> Error 7\n");
         /* side effects are not value-producing: as an operand -> Error 4 */
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-err4\n"); fflush(stdout);
+#endif
         e = cs_eval_formula("+SET(A11,5)*2", &v, NULL);
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-err4 e=%d\n", e); fflush(stdout);
+#endif
         if (e != 4) { printf("FAIL SET operand err %d\n", e); fails++; }
         else printf("ok   SET as operand -> Error 4 (unknown fn)\n");
         /* the iteration: a countdown driven by SET + RECALC through

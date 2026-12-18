@@ -15,7 +15,7 @@ NDKINC=$VBCC/NDK_3.9/Include/include_h
 CFLAGS="+aos68k -I$NDKINC -I. -DAMIGA -DCS_TEST_MILESTONES -O4 -speed -cpu=68020"
 LFLAGS="+aos68k"
 VBCC=$VBCC PATH=$VBCC/bin:$PATH $VC $CFLAGS -c src/io_amiga.c -o $WORK/io_amiga.o
-VBCC=$VBCC PATH=$VBCC/bin:$PATH $VC +aos68k -I. -DAMIGA -O0 -c src/tests.c -o $WORK/tests.o
+VBCC=$VBCC PATH=$VBCC/bin:$PATH $VC +aos68k -I. -DAMIGA -DCS_TEST_MILESTONES -O0 -c src/tests.c -o $WORK/tests.o
 for f in cs screen command eval fileio print help cells parser fn_math fn_stats fn_eng num; do
     VBCC=$VBCC PATH=$VBCC/bin:$PATH $VC $CFLAGS -c src/$f.c -o $WORK/$f.o
 done

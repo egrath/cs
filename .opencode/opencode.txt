@@ -3180,3 +3180,8 @@ PREVIOUS BATCH (5 items, verified):
   checkpoints around each op in the suspect region; the last M:
   before the alert names the op.  THE vms_check.sh/ultrix gates
   re-verified.
+- THE MILESTONE RUN #1: NO M: LINES — the script's tests.c line
+  dropped the define (its own flag list shadowed CFLAGS).  Fixed +
+  the brackets extended (the \rtest pin + each error eval) + the
+  OBJECT GATE: strings tests.o | grep 'M:' must show ALL 13 — the
+  strings tool undercounts glued vbcc literals (no ^ anchor).
