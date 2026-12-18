@@ -278,12 +278,12 @@ static void the_style (int attr)
 {
     if (attr == CS_ATTR_REVERSE)
     {
-        SetAPen (&orp, 0);
-        SetBPen (&orp, 1);
+        SetAPen (&orp, 3);              /* bright text on highlight */
+        SetBPen (&orp, 2);
     }
     else
     {
-        SetAPen (&orp, 1);
+        SetAPen (&orp, 1);              /* the dark ink on the board */
         SetBPen (&orp, 0);
     }
     SetDrMd (&orp, JAM2);
@@ -435,15 +435,15 @@ static void build_menus (void)
                 items[i].SelectFill = NULL;
                 texts[0].NextText = &texts[1];
                 texts[0].DrawMode = JAM2;
-                texts[0].FrontPen = 0;
-                texts[0].BackPen = 1;
+                texts[0].FrontPen = 3;
+                texts[0].BackPen = 2;
                 texts[0].LeftEdge = 4;
                 texts[0].TopEdge = (itemh - the_font->tf_YSize) / 2;
                 texts[0].IText = (UBYTE *) menu_items[m][i].label;
                 texts[1].NextText = NULL;
                 texts[1].DrawMode = JAM2;
-                texts[1].FrontPen = 0;
-                texts[1].BackPen = 1;
+                texts[1].FrontPen = 3;
+                texts[1].BackPen = 2;
                 texts[1].LeftEdge = (WORD) (wpx
                     - ((int) strlen (menu_items[m][i].shortcut) + 1)
                     * (int) the_font->tf_XSize);
@@ -489,9 +489,9 @@ void cs_io_init(void)
     ns.TopEdge = 0;
     ns.Width = 640;
     ns.Height = 256;                    /* PAL; NTSC falls back below */
-    ns.Depth = 1;                       /* monochrome */
-    ns.DetailPen = 0;
-    ns.BlockPen = 1;
+    ns.Depth = 2;                       /* 4 pens: the sage palette */
+    ns.DetailPen = 3;                   /* the bar text: bright pen 3 */
+    ns.BlockPen = 2;                    /* the bar/box fill: pen 2 */
     ns.ViewModes = HIRES;
     ns.Type = CUSTOMSCREEN;
     ns.Font = &topaz;
@@ -505,6 +505,15 @@ void cs_io_init(void)
         the_screen = OpenScreen (&ns);
     }
     if (the_screen == NULL) the_fatal ("OpenScreen (custom screen)");
+    {
+        UWORD cmap[4] = { 0x0BCB, 0x0232, 0x0565, 0x0DED };
+        /* the 4-pen sage palette (the user's table, RGB4 words:
+         * pen 0 the soft pale sage board, pen 1 the dark green-grey
+         * ink, pen 2 the muted-sage highlight fills (title bar,
+         * inverse background), pen 3 the bright grey-green text on
+         * highlight) */
+        LoadRGB4 (&the_screen->ViewPort, cmap, 4L);
+    }
 
     nw.LeftEdge = 0;
     nw.TopEdge = the_screen->BarHeight + 1;   /* below the drag bar */
@@ -537,13 +546,19 @@ void cs_io_init(void)
     obm = (struct BitMap *) AllocMem ((long) sizeof (struct BitMap),
         MEMF_CLEAR);
     if (obm == NULL) the_fatal ("out of memory (the backing bitmap)");
-    InitBitMap (obm, 1, the_window->Width, the_window->Height);
+    InitBitMap (obm, 2, the_window->Width, the_window->Height);
     obm_w = the_window->Width;
     obm_h = the_window->Height;
-    obm->Planes[0] = AllocRaster (the_window->Width,
-        the_window->Height);
-    if (obm->Planes[0] == NULL)
-        the_fatal ("out of memory (the backing raster)");
+    {
+        int pl;
+        for (pl = 0; pl < 2; pl++)
+        {
+            obm->Planes[pl] = AllocRaster (the_window->Width,
+                the_window->Height);
+            if (obm->Planes[pl] == NULL)
+                the_fatal ("out of memory (the backing raster)");
+        }
+    }
     InitRastPort (&orp);
     orp.BitMap = obm;
     SetFont (&orp, the_font);
@@ -568,8 +583,13 @@ void cs_io_done(void)
     term_ok = 0;
     if (obm != NULL)
     {
-        if (obm->Planes[0] != NULL)
-            FreeRaster (obm->Planes[0], (long) obm_w, (long) obm_h);
+        {
+            int pl;
+            for (pl = 0; pl < 2; pl++)
+                if (obm->Planes[pl] != NULL)
+                    FreeRaster (obm->Planes[pl], (long) obm_w,
+                        (long) obm_h);
+        }
         FreeMem (obm, (long) sizeof (struct BitMap));
         obm = NULL;
     }

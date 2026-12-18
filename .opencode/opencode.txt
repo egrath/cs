@@ -3239,3 +3239,18 @@ PREVIOUS BATCH (5 items, verified):
   attributed (stack margin / layout - the 64KB bump + the per-pin
   M: instrument).  amigatestfix merged to master and pushed on the
   user's OK (the ninth batch through the branch rule).
+- THE SAGE PALETTE (2026-12-18, branch "colors"): the Amiga screen
+  1 plane -> 4 pens / 2 planes (the user's RGB4 table: pen 0
+  0x0BCB the sage board, pen 1 0x0232 the dark ink, pen 2 0x0565
+  the muted highlight, pen 3 0x0DED the bright emphasis text).
+  ns.Depth=2 + DetailPen=3/BlockPen=2 (Intuition's bar/box chrome
+  follows), LoadRGB4 after the open resolves (both geometries),
+  the_style NORMAL=1-on-0 / REVERSE=3-on-2 (the pen-swap became a
+  pair table), the backing bitmap both planes allocated AND freed
+  (the old code freed only Planes[0] - a leak), the menu items
+  3-on-2 with HIGHCOMP unchanged (the selected item's complement =
+  dark-on-sage), the cursor unchanged (the complement block is pen
+  3 over the board).  Other backends untouched.  CONTINGENCY: if
+  the hardware shows Intuition ignoring Detail/Block for the custom
+  bar, fall back to OpenScreenTags + SA_Pens.  vbcc build clean
+  (only the documented 91/153 quirks); all standing gates green.

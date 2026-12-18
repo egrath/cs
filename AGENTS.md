@@ -3078,6 +3078,51 @@ repaints its own regions).
   unlikely and instantly diagnosable).  `amigatestfix` merged to
   master and pushed on the user's OK (the ninth batch through the
   branch rule).
+
+## THE SAGE PALETTE (user spec, 2026-12-18, branch "colors")
+
+The Amiga screen moves from monochrome (1 plane) to a **4-pen
+2-plane palette** (the user's table, RGB4 values, exactly as
+specified):
+
+| pen | purpose | RGB4 | approximate color |
+|---|---|---|---|
+| 0 | background | 0x0BCB | soft pale sage |
+| 1 | normal text / data | 0x0232 | dark green-grey |
+| 2 | highlight / inverse background / title bar | 0x0565 | medium muted sage |
+| 3 | bright text on highlight / emphasis | 0x0DED | light grey-green |
+
+- **THE OPEN**: `ns.Depth = 2`; `ns.DetailPen = 3` / `ns.BlockPen =
+  2` — Intuition's own chrome (the title bar, the menu dropdown
+  boxes) renders as pen-2 blocks with pen-3 details, the table's
+  "title bar" entry.  The palette loads right after the open
+  resolves (both the PAL and the NTSC fallback): `LoadRGB4
+  (&the_screen->ViewPort, cmap, 4)` with the four RGB4 words.
+- **THE STYLE PAIR TABLE**: `the_style` NORMAL → APen 1, BPen 0
+  (the dark ink on the sage board); REVERSE → APen 3, BPen 2 (the
+  bright text on the muted highlight) — the pen-swap mechanism
+  became a straight pair lookup; every inverse area (system
+  messages, the sticky error line, the banner, the `> <` cursor
+  marks) is bright-on-muted-sage now.
+- **THE BACKING BITMAP**: `InitBitMap(obm, 2, …)` with BOTH planes
+  allocated in a loop — and `cs_io_done` frees both (the old code
+  freed only `Planes[0]`; the second plane would have leaked).
+  The blank board fill stays pen 0 (now the sage).
+- **THE MENU ITEMS**: the IntuiTexts moved to FrontPen 3 /
+  BackPen 2 (readable in the pen-2 dropdown box).  The `HIGHCOMP`
+  selection mechanism is UNCHANGED — the 2-plane complement of
+  (3 on 2) is (0 on 1), so a selected menu item renders
+  dark-on-sage: an in-family highlight for free.
+- **THE CURSOR**: zero code change — with 2 planes the COMPLEMENT
+  block over the sage background is pen 3 (a soft light block),
+  over the ink pen 2.
+- THE OTHER FOUR BACKENDS KEEP THEIR MONOCHROME LOOKS (the spec is
+  the Amiga's "our screen").  All the blit/run-collector/
+  re-exposure machinery is depth-agnostic — untouched.
+- CONTINGENCY (unneeded unless the hardware shows otherwise): if
+  Intuition used hardcoded bar pens for a custom screen instead of
+  Detail/Block, the fallback is `OpenScreenTags` + `SA_Pens`
+  (BARDETAILPEN/BARBLOCKPEN mapping).  The hardware pass decides.
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid
