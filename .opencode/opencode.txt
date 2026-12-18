@@ -3211,3 +3211,22 @@ PREVIOUS BATCH (5 items, verified):
   the next Amiga run names the free class if anything remains.
   THE OBJECT GATE: vbcc -O4 literals are not plain bytes in the .o -
   grep the LINKED binary.
+- THE MILESTONE v4 (2026-12-18): the v3 Amiga run hung with a FROZEN
+  MOUSE CURSOR after "ok err div by zero" - system memory smashed,
+  still a memory bug, now layout-dependent (the span is byte-
+  identical machinery v2 executed).  v4's instrument: (a) per-pin
+  M: lines in ckc/cke/ckstr (flushed) - any death names its pin
+  battery-wide (the ok lines are NOT flushed; under full buffering
+  the last visible line is a ~4KB flush boundary, not the death
+  point); (b) -DCS_TEST_SKIP_SLOW: the million-pass cap, the bf
+  hello and the mandel runs skipped on real hardware (skip lines
+  printed; the normal --test runs everything); (c) the headless
+  guards trace through TRC + the milestone script carries
+  -DCS_AMIGA_TRACE (a freeze that follows io leaves cs_trace.log);
+  (d) __stack 32768 -> 65536 (the macOS ulimit measurement: the
+  battery's peak stack is 64-128KB with clang frames; the m68k
+  parse chain is ~640B/level x ~13 levels ~= 9KB - the bump is
+  insurance for the unmeasured fixture pins).  The io surface was
+  audited guard-by-guard for the freeze - ALL headless paths
+  guarded.  All gates green; the v4 binary's instrument strings
+  verified in the LINKED binary.

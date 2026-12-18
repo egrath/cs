@@ -22,6 +22,9 @@ static int fails;
 
 static void ckstr(const char *name, const char *got, const char *want)
 {
+#ifdef CS_TEST_MILESTONES
+    printf("M: ckstr %s\n", name); fflush(stdout);
+#endif
     if (strcmp(got, want) != 0) {
         printf("FAIL %-24s got %-22s want %s\n", name, got, want);
         fails++;
@@ -32,6 +35,9 @@ static void ckstr(const char *name, const char *got, const char *want)
 
 static void cke(const char *name, const char *expr, int wanterr)
 {
+#ifdef CS_TEST_MILESTONES
+    printf("M: cke %s\n", name); fflush(stdout);
+#endif
     Csn r;
     char *s = NULL;
     int e = cs_eval_formula(expr, &r, &s);
@@ -47,6 +53,9 @@ static void cke(const char *name, const char *expr, int wanterr)
 /* evaluate expr and compare the canonical 14-digit string */
 static void ckc(const char *name, const char *expr, const char *want)
 {
+#ifdef CS_TEST_MILESTONES
+    printf("M: ckc %s\n", name); fflush(stdout);
+#endif
     Csn r;
     char *s = NULL;
     char got[48];
@@ -2650,6 +2659,7 @@ void cs_run_tests(void)
          * the ESC remains the safety valve, the poll fires between
          * every pass) - a never-settling counter runs exactly this
          * many passes */
+#ifndef CS_TEST_SKIP_SLOW
         cs_clear_all();
         setv(0, 0, "0");                        /* A1 = 0: the SET source */
         cs_commit_entry(0, 0, "1:SET(A1,VAL(A1)+1);RECALC();0:0");
@@ -2662,6 +2672,9 @@ void cs_run_tests(void)
             strcmp(tread(0, 0)->cont, "1:SET(A1,VAL(A1)+1);RECALC();0:0"))
             { printf("FAIL self-SET keeps formula\n"); fails++; }
         else printf("ok   a self-targeting SET keeps the formula\n");
+#else
+        printf("skip the pass cap (slow on real hardware)\n");
+#endif
         cs_clear_all();
         /* a bounded self-targeting machine settles */
         setv(0, 0, "0");                        /* A1 = 0 */
@@ -2722,6 +2735,7 @@ void cs_run_tests(void)
          * minus its final '.' - the newline byte 10 is outside CHR's
          * printable 32..127 domain.  ~1832 passes, output "Hello
          * World!" down column S rows 7..18. */
+#ifndef CS_TEST_SKIP_SLOW
         cs_bf_build("++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---"
                  ".+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++", NULL);
         cs_recalc_all();
@@ -2737,6 +2751,9 @@ void cs_run_tests(void)
             else printf("ok   bf hello, world! (%d passes, one cell)\n",
                         cs_recalc_last_passes);
         }
+#else
+        printf("skip the bf hello run (slow on real hardware)\n");
+#endif
         cs_clear_all();
         {
         static const char *fd_ref[25] = {
@@ -2773,6 +2790,7 @@ void cs_run_tests(void)
          * grid reference above was computed with 40-digit truncated
          * decimal arithmetic (the engine's discipline); the whole
          * 71x25 raster is pinned. */
+#ifndef CS_TEST_SKIP_SLOW
         cs_fractal_build();
         cs_recalc_all();
         {
@@ -2845,6 +2863,9 @@ void cs_run_tests(void)
                            "grid (widths baked)\n");
             }
         }
+#else
+        printf("skip the fractal runs (slow on real hardware)\n");
+#endif
         }
         cs_clear_all();
         {

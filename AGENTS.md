@@ -3024,6 +3024,45 @@ repaints its own regions).
   verify the instrument by grepping the LINKED binary, not the
   object (tests.o at -O0 keeps plain literals; the earlier "5 of
   13" count was the same artifact).
+- **THE MILESTONE v4 + THE STACK BUMP (2026-12-18, the hang hunt)**:
+  the v3 Amiga run "no crash, hangs the machine after `ok err div
+  by zero`" — a frozen MOUSE CURSOR = system structures smashed (a
+  plain app loop leaves the pointer alive), i.e. still a memory
+  bug, now layout-dependent (the span 355..412 is byte-identical
+  machinery that v2 executed).  THE INSTRUMENT V4:
+  (a) **the per-pin `M:` line** — `ckc`/`cke`/`ckstr` print their
+  pin name (flushed) at the TOP, so ANY death position names its
+  pin battery-wide (v3's checkpoints bracketed only the suspect
+  region; the ok lines are not flushed — under vclib's full
+  buffering "the last visible line" is a ~4 KiB flush boundary,
+  not the death point).
+  (b) **`-DCS_TEST_SKIP_SLOW`** (the milestone script): the three
+  multi-hour benchmark pins skipped on real hardware — the
+  million-pass cap pin, the bf hello run (~1832 passes), the
+  mandel runs (2×11511) — each prints a `skip ... (slow on real
+  hardware)` line; the normal `--test` still runs EVERYTHING (the
+  define exists only in the diagnostic build).  The milestone
+  battery completes in minutes on the Amiga.
+  (c) **the headless guards are TRACEABLE**: paint/read/peek log
+  `headless` through TRC, and the milestone script now carries
+  `-DCS_AMIGA_TRACE` — a freeze that follows io activity leaves
+  its signature in cs_trace.log (fflush per event; an absent log =
+  the freeze is in pure computation).
+  (d) **`__stack` 32768 -> 65536** (io_amiga.c, flagged): the
+  macOS ulimit measurement put the battery's peak stack at
+  64-128 KB with clang frames; the m68k parse chain measures
+  ~640 B/level × ~13 levels ≈ 9 KB (vbcc inlines the whole chain
+  into `parse_condexpr` at -O4), so the paren pin itself fits —
+  the bump is insurance for the unmeasured later pins (the
+  4000-cell fixtures, the CSV batteries).
+  The io surface was audited guard-by-guard for the freeze: paint,
+  run_flush, the_blit, clr_eol, clear, peek, read, scan — ALL
+  term_ok-guarded headless (cursor_xor reachable only through the
+  guarded the_blit; CS_COLS/CS_LINES static 80×24 but only read
+  behind the guards).  VERIFIED: all four compilers zero-warning
+  from scratch, both stub links, the ASAN gate, idle gate, the
+  skip build passes (three skip lines, all other pins green), the
+  v4 instrument strings verified in the LINKED binary.
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid

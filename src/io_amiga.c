@@ -72,7 +72,7 @@
  * startup code reads this symbol and grows the process stack - no
  * "stack N" command needed at launch.  The parser recursion wants
  * ~24 KB; 32768 is comfortable. */
-size_t __stack = 32768;
+size_t __stack = 65536;
 
 #include <string.h>
 #include <exec/types.h>
@@ -363,7 +363,7 @@ static void paint (int y, int x, const char *s, int len, int attr)
 {
     int i;
 
-    if (!term_ok) return;
+    if (!term_ok) { TRC ("paint: headless\n"); return; }
     if (y < 0 || y >= CS_LINES) return;
     for (i = 0; i < len; i++)
     {
@@ -846,7 +846,7 @@ int cs_io_read_key(void)
 {
     int k;
 
-    if (!term_ok) return -1;
+    if (!term_ok) { TRC ("read: headless\n"); return -1; }
     if (npush > 0)
     {
         k = pushed[--npush];
@@ -871,7 +871,7 @@ int cs_io_peek_key(void)
 {
     int k;
 
-    if (!term_ok) return -1;
+    if (!term_ok) { TRC ("peek: headless\n"); return -1; }
     if (npush > 0)
     {
         int k = pushed[--npush];
