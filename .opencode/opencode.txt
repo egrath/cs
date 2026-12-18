@@ -3150,3 +3150,18 @@ PREVIOUS BATCH (5 items, verified):
   branch-rule batch).  OPEN items: the --test AN_BadFreeAddr
   alert (the plan recorded); the peek's zero-timeout (the VMS/
   Amiga checklist item).
+- THE AMIGATESTFIX BATCH (2026-12-17): TWO findings.  (1) THE SCAN
+  GUARD (ours, caught by inspection while preparing the --test
+  hunt): the ESC-fix batch's cs_io_scan_esc opened with the_pump(0)
+  with NO term_ok guard on the Amiga — the --test settle driver
+  (the countdown pin's RECALC loop) dereferenced the NULL window
+  through GetMsg.  ALL THREE scans now carry the guards (the VMS
+  needs none: its reads are kbd_ok-guarded; a stdscr-based guard
+  was briefly added there BY MISTAKE — the VMS backend has no
+  curses globals — removed).  THE RULE: every new cs_io_ entry
+  inherits its siblings' guards.  (2) THE MILESTONE INSTRUMENT for
+  the original AN_BadFreeAddr: tests/amiga_testmilestones.sh builds
+  the Amiga binary with -DCS_TEST_MILESTONES — tests.c prints M:
+  checkpoints around each op in the suspect region; the last M:
+  before the alert names the op.  THE vms_check.sh/ultrix gates
+  re-verified.
