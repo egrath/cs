@@ -3270,3 +3270,10 @@ PREVIOUS BATCH (5 items, verified):
   --test byte-identical; the 38-decimal differential 201 values
   0 outside 2e-29; the first ln(10) now ~0.000 s.  All gates green
   incl. the Amiga cross build.
+- THE LN10CONST VERDICT (the user's hardware test, 2026-12-18):
+  the first +PI() of a fresh session commits INSTANTLY on the
+  Amiga ("works great").  Merged to master and pushed (the tenth
+  batch through the branch rule).  README.md updated the same
+  batch: the Amiga cross target (was missing entirely), the sage
+  palette section, the typed-constants note in the BCD chapter,
+  the Source map's io_amiga.c row.

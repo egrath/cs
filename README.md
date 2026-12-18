@@ -83,6 +83,13 @@ division) and every system function work on digits:
 - **Comparisons see all honest digits:** two values that were equal at 15
   digits but differ beyond now compare unequal (`=` in a conditional, and
   copy/delete dependency scans).
+- **The engine's constants are typed decimal strings:** π, e and ln(10).
+  ln(10)'s digits are the engine's *own* series result, frozen so the
+  session does not recompute it (the runtime series needed ~460 terms —
+  the first formula of a session once paid ~14 s on a 68EC020).  The
+  digits differ from the true ln(10) at the 38th place — a reference
+  string would have changed the engine; the frozen machine value changes
+  nothing.
 
 ## Side effects and iteration (user-extended 2026-11, not in the manuals)
 
@@ -1371,6 +1378,23 @@ hardware cursor stays visible, the 1982 terminal look).  Locally, `tests/ultrix_
 under `-DULTRIX` against the stub `cursesX` in `tests/` — the link
 gate, since a compile-only check cannot see missing library symbols.
 
+**AmigaOS** (2.0+, V36) cross-compiles from the same tree: `make
+-f Makefile.amiga` (vbcc + the NDK 3.9 includes on the dev
+machine; `build.amiga/cs` is a hunk executable).  `src/io_amiga.c`
+is the third `cs_io_` backend — the custom screen, the offscreen
+backing bitmap (the virtual-screen model), the run collector, the
+raw-key input with the screen-bar menus and mouse-click
+navigation.  The target machine runs finished binaries only (no
+buildchain there); the stack self-sets through `__stack` (64 KiB —
+the parse recursion's headroom).  `--test` runs on the Amiga too:
+`tests/amiga_testmilestones.sh` builds a diagnostic variant with
+per-pin `M:` checkpoints (`-DCS_TEST_MILESTONES`) that completes in
+minutes on real hardware (`-DCS_TEST_SKIP_SLOW` skips the two
+multi-hour benchmark pins), and the memory-safety gate for this
+class of machine is `tests/asan_gate.sh` on the dev machine — the
+full battery under AddressSanitizer with pattern-initialized
+locals, which catches the bugs that silent allocators hide.
+
 `--test` runs the self-test suite (manual examples: `140%E4`, `120%18.53333`,
 `SUM(L4>L11)` = 2247.04, regression `REGR/SLOPE/PROJ/DEPD`, conditionals,
 division-by-zero `?n?`, display truncation, file round-trip) and exits with a
@@ -1442,6 +1466,27 @@ the self-test in DOS the same way.  The GNU `Makefile` ignores
 `Makefile.wcc` unless it is invoked with `-f` explicitly.  For a
 taste of what the 40-digit BCD engine costs on period hardware,
 see the brainfuck performance table in this document.
+
+## The Amiga screen: the sage palette (user spec, 2026-12-18)
+
+The Amiga screen is 2 bitplanes / 4 pens (RGB4 values, exactly as
+specified):
+
+| pen | purpose | RGB4 | approximate color |
+|---|---|---|---|
+| 0 | background | `0x0BCB` | soft pale sage |
+| 1 | normal text / data | `0x0232` | dark green-grey |
+| 2 | highlight / inverse background / title bar | `0x0565` | medium muted sage |
+| 3 | bright text on highlight / emphasis | `0x0DED` | light grey-green |
+
+The title bar and the menu dropdown boxes paint as pen-2 blocks
+with pen-3 details; every inverse area (system messages, the
+sticky error line, the startup banner, the `> <` cursor marks) is
+bright-on-muted-sage; a selected menu item (the complement
+highlight) renders dark-on-sage; the input cursor is the
+complement block — a soft light block over the sage board.  The
+other backends (curses, VMS, DOS, ULTRIX) keep their monochrome
+looks.
 
 ## Screen layout (verbatim clone of a genuine 80x24 CalcStar screen)
 
@@ -1760,4 +1805,5 @@ over-wide file refuses with `READ ERROR`, an over-budget one with
 | `src/tests.c` | the `--test` battery + the example builders (`--genbf`/`--genfractal`) |
 | `src/io_curses.c` | THE I/O backend: the one file that knows curses exists (the `cs_io_` surface) |
 | `src/io_vms.c` | THE OpenVMS backend (SMG): the same `cs_io_` names; built with `$ MMS` (DESCRIP.MMS at the root — TESTS.C with `/NOOPTIMIZE`, the optimizer cannot take the 4000-line test battery); `tests/vms_check.sh` is the local stub-link gate |
+| `src/io_amiga.c` | THE AmigaOS backend (Intuition V36): the same `cs_io_` names on the custom screen + backing bitmap; built by `Makefile.amiga` (the vbcc cross build); the screen-bar menus, the mouse-click navigation, the 4-pen sage palette |
 | `src/cs.c`    | key loop, entry engine, movement/scroll, main          |

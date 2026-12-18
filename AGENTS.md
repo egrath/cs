@@ -3163,6 +3163,13 @@ series' ~14 s gone on every target incl. the 386 DOS).  All
 standing gates green (four compilers from scratch, both stubs, the
 ASAN gate, the idle gate, maxres in range, the Amiga cross build
 clean).
+**THE AMIGA VERDICT (the user's hardware test, 2026-12-18)**: the
+first `+PI()` of a fresh session commits instantly on the
+68EC020 — "works great".  `ln10const` merged to master and pushed
+on the user's OK (the tenth batch through the branch rule).  The
+same batch updated README.md: the Amiga target (missing entirely
+before), the sage palette section, the typed-constants note in the
+BCD chapter, and the Source map's io_amiga.c row.
 - **THE INPUT CURSOR (the user's hardware report: no cursor in the
   edit: field / at the ; prompt / at verify Y/N)**: my adaptation's
   header claimed "the Amiga has no physical text cursor - the grid
