@@ -241,6 +241,10 @@ int cs_io_scan_esc(void)
     int buf[64];
     int n = 0, i, found;
 
+    /* the headless/uninitialized guard (the uniform discipline;
+     * ncurses tolerates a NULL stdscr by luck - the VMS backend's
+     * GetMsg dereference shows why the guard must not rely on it) */
+    if (!stdscr) return 0;
     while (io_ring_n > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
         buf[n++] = io_ring[--io_ring_n];
     nodelay(stdscr, TRUE);

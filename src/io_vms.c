@@ -609,6 +609,9 @@ int cs_io_scan_esc(void)
     int buf[64];
     int n = 0, i, found;
 
+    /* the uniform headless guard (the curses/Amiga scans carry it;
+     * on VMS the kbd_ok check below already guards the timed reads) */
+    if (!stdscr) return 0;
     while (io_ring_n > 0 && n < (int) (sizeof (buf) / sizeof (buf[0])))
         buf[n++] = io_ring[--io_ring_n];
 #ifndef VMS_SMG_NO_TIMED_PEEK

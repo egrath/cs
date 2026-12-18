@@ -416,8 +416,17 @@ void cs_run_tests(void)
             { printf("FAIL SET text e=%d\n", e); fails++; }
         else printf("ok   SET(A11,\"\\rtest\") right-aligned text\n");
         /* the unselected branch must not execute its side effects */
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-clear\n"); fflush(stdout);
+#endif
         cs_clear_all();
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-clear\n"); fflush(stdout);
+#endif
         e = cs_eval_formula("+(1>0):0:SET(A11,9);1", &v, NULL);
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-eval e=%d\n", e); fflush(stdout);
+#endif
         if (e != 0 || tread(0, 10)->type != CE_EMPTY)
             { printf("FAIL unselected SET ran e=%d\n", e); fails++; }
         else printf("ok   unselected branch did not execute\n");
@@ -435,10 +444,16 @@ void cs_run_tests(void)
         else printf("ok   SET as operand -> Error 4 (unknown fn)\n");
         /* the iteration: a countdown driven by SET + RECALC through
          * cs_recalc_all (A11 counts 5..0, A12 = the done-marker) */
+#ifdef CS_TEST_MILESTONES
+        printf("M: pre-countdown\n"); fflush(stdout);
+#endif
         cs_clear_all();
         csn_parse("5", &v);
         cs_set_num(tcell(0, 10), "5", &v, 0, NULL);   /* A11 = 5 */
         cs_commit_entry(0, 12, "+(A11>0):SET(A11,A11-1);RECALC();0:\"finished\"");
+#ifdef CS_TEST_MILESTONES
+        printf("M: post-countdown passes=%d\n", cs_recalc_last_passes); fflush(stdout);
+#endif
         csn_canon(&tread(0, 10)->val, g, (int) sizeof(g));
         if (strcmp(g, "0") && strcmp(g, "+0.0000000000000E+0"))
             { printf("FAIL countdown A11 got %s\n", g); fails++; }

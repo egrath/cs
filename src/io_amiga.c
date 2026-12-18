@@ -880,6 +880,12 @@ int cs_io_peek_key(void)
     }                                   /* CONSUMES (the io_vms/
                                 * curses contract: the funnel's
                                 * unread-after-peek pattern) */
+    if (!term_ok) return 0;             /* the headless guard: no
+                                         * cs_io_init, no window - the
+                                         * scan must never dereference
+                                         * (the --test settle driver
+                                         * hits this via the countdown
+                                         * pin's RECALC settle driver) */
     the_pump (0);
     if (fifo_n == 0) return -1;
     k = fifo[fifo_head];
