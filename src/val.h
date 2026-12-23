@@ -50,10 +50,17 @@ typedef struct {
     Csn m2;         /* VAR family: the sum of squared deviations */
     int cnt;
     int started;    /* an extreme was stored */
-    int ksc;        /* HYPOT: the power-of-ten scale (10^ksc); the
+    /* the function-specific scale state (mutually exclusive by mode;
+     * a named union keeps every CsAgg instance small) */
+    union {
+        int ksc;    /* HYPOT: the power-of-ten scale (10^ksc); the
                      * decimal-point shifts are EXACT in BCD, so tame
                      * inputs keep every digit (the value-division
                      * scaling truncated non-terminating ratios) */
+        long pexp;  /* PRODUCT: the banked decimal exponent (a long:
+                     * 4000 operands x 999 needs ~22 bits - safe on
+                     * 16-bit-int platforms; C89 long >= 32 bits) */
+    } u;
 } CsAgg;
 
 

@@ -1548,6 +1548,30 @@ void cs_run_tests(void)
         setv(6, 0, "1.5");                     /* G1 = 1.5 */
         cke("A GCD range single frac", "GCD(G1>G3)", -1);
         cke("A LCM range single frac", "LCM(G1>G3)", -1);
+        /* ===== BATCH B (the stabilization work order): numerical
+         * stability - HYPOT's negative-exponent scaling and PRODUCT's
+         * intermediate exponent handling; each pin reproduced its
+         * defect before the fix ===== */
+        ckc("B HYPOT 3E-499", "HYPOT(3E-499,4E-499)", "+5.0000000000000E-498");
+        ckc("B HYPOT 3E-500", "HYPOT(3E-500,4E-500)", "+5.0000000000000E-499");
+        ckc("B HYPOT 3E-501", "HYPOT(3E-501,4E-501)", "+5.0000000000000E-500");
+        ckc("B HYPOT 3E-600", "HYPOT(3E-600,4E-600)", "+5.0000000000000E-599");
+        ckc("B HYPOT 3E-900", "HYPOT(3E-900,4E-900)", "+5.0000000000000E-899");
+        ckc("B HYPOT 3E-999", "HYPOT(3E-999,4E-999)", "+5.0000000000000E-998");
+        ckc("B HYPOT single tiny", "HYPOT(1E-600)", "+1.0000000000000E-599");
+        ckc("B HYPOT single neg", "HYPOT(-1E-600)", "+1.0000000000000E-599");
+        ckc("B HYPOT zero first", "HYPOT(0,3E-600,4E-600)", "+5.0000000000000E-599");
+        ckc("B HYPOT zero mid", "HYPOT(3E-600,0,4E-600)", "+5.0000000000000E-599");
+        ckc("B HYPOT zero last", "HYPOT(3E-600,4E-600,0)", "+5.0000000000000E-599");
+        ckc("B HYPOT scaled 13", "HYPOT(3E-600,4E-600,12E-600)", "+1.3000000000000E-598");
+        ckc("B PRODUCT banked", "PRODUCT(1E-600,1E-600,1E600)", "+1.0000000000000E-599");
+        ckc("B PRODUCT banked rev", "PRODUCT(1E600,1E-600,1E-600)", "+1.0000000000000E-599");
+        ckc("B PRODUCT banked 3rd", "PRODUCT(1E600,1E600,1E-600)", "+1.0000000000000E+601");
+        ckc("B PRODUCT zero late", "PRODUCT(1E500,1E500,0)", "0");
+        ckc("B PRODUCT zero first", "PRODUCT(0,1E500,1E500)", "0");
+        cke("B PRODUCT true overflow", "PRODUCT(1E500,1E500)", -1);
+        cke("B PRODUCT string after 0", "PRODUCT(0,\"invalid\")", 6);
+        cke("B PRODUCT div0 after 0", "PRODUCT(0,1/0)", -1);
         /* GCD/LCM: variadic, single operand, nesting, mixes */
         ckc("GCD 4 args", "GCD(12,18,24,30)", "+6.0000000000000E+1");
         ckc("GCD 1 arg", "GCD(12)", "+1.2000000000000E+2");

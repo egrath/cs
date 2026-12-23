@@ -165,10 +165,24 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
         if (err) return 0;
         break;
     case FN_PRODUCT:
-        /* the running product (new, variadic): the identity 1 start
-         * makes a no-numeric range give 1 (the user's call - 0 would
-         * destroy the whole expression); a real zero factor still
-         * zeroes the product; overflow aborts (Error 0) */
+        /* the STABLE streaming product (stabilized 2026-12-23): the
+         * accumulator is pre-scaled to its own mantissa (exp10 ~0,
+         * an EXACT shift) before every multiply and the exponent
+         * banks in u.pexp - the true running product is
+         * acc * 10^pexp at all times, so intermediate
+         * overflow/underflow never destroys a representable result
+         * (PRODUCT(1E-600,1E-600,1E600) = 1E-600; the old direct
+         * chain underflowed to 0 mid-stream).  The identity 1 start
+         * makes a no-numeric range give 1 (the user's call).  A zero
+         * factor zeroes the accumulator and LATER operands keep
+         * evaluating and validating. */
+        if (csn_is_zero(num)) { csn_zero(&ag->sum); break; }
+        if (!csn_is_zero(&ag->sum)) {
+            int oe = ag->sum.exp10;
+            err = csn_scale10(&ag->sum, &ag->sum, -oe);
+            if (err) return 0;
+            ag->u.pexp += (long) oe;
+        }
         err = csn_mul(&ag->sum, &ag->sum, num);
         if (err) return 0;
         break;
@@ -205,15 +219,28 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
          * 1E500).  The final result = sqrt(acc) * 10^k. */
         csn_copy(&t, num);
         t.sign = 0;                                /* |x| */
-        if (!csn_is_zero(&t) && t.exp10 > ag->ksc) {
-            /* a bigger exponent: rescale acc EXACTLY (a shift only;
-             * k grows monotonically so the shift never overflows) */
-            err = csn_scale10(&ag->sum, &ag->sum,
-                              2 * (ag->ksc - t.exp10));
-            if (err) return 0;
-            ag->ksc = t.exp10;
+        /* THE SCALE (stabilized 2026-12-23): the FIRST NONZERO
+         * operand establishes it at ANY exponent sign - the old
+         * zero-initialized ksc only ever grew from 0, so an
+         * all-negative-exponent sequence (3E-501...) squared its
+         * operands unscaled and underflowed to 0.  Leading zeros
+         * establish nothing (their exp10 is 0); a larger exponent
+         * rescales EXACTLY afterwards (a shift; k grows
+         * monotonically so the shift never overflows). */
+        if (!csn_is_zero(&t)) {
+            if (csn_is_zero(&ag->sum)) {
+                /* the first nonzero CONTRIBUTION establishes the
+                 * scale - `started` means only "an item was seen"
+                 * (a leading zero must not block the init) */
+                ag->u.ksc = t.exp10;
+            } else if (t.exp10 > ag->u.ksc) {
+                err = csn_scale10(&ag->sum, &ag->sum,
+                                  2 * (ag->u.ksc - t.exp10));
+                if (err) return 0;
+                ag->u.ksc = t.exp10;
+            }
         }
-        err = csn_scale10(&t, &t, -ag->ksc);       /* xs = |x|/10^k */
+        err = csn_scale10(&t, &t, -ag->u.ksc);     /* xs = |x|/10^k */
         if (err) return 0;                         /* overflow: |x|/10^k */
                                                    /* > EMAX is the */
                                                    /* true-result case */
@@ -965,9 +992,21 @@ Val cs_fn_stats(int f, P *ps)
                         return v;
                     }
                     csn_copy(&v.num, &ag.sum);
-                } else if (f == FN_LCM || f == FN_PRODUCT ||
-                           f == FN_FXOR) {
+                } else if (f == FN_LCM || f == FN_FXOR) {
                     csn_copy(&v.num, &ag.sum);
+                } else if (f == FN_PRODUCT) {
+                    /* the banked exponent applies HERE: the true
+                     * result = acc * 10^pexp - the engine's own
+                     * conventions handle the extremes (an exponent
+                     * beyond +999 is the true overflow -> Error 0;
+                     * beyond -999 the honest underflow -> 0) */
+                    if (csn_is_zero(&ag.sum)) {
+                        csn_zero(&v.num);      /* a zero factor */
+                    } else {
+                        int derr = csn_scale10(&v.num, &ag.sum,
+                                               (int) ag.u.pexp);
+                        if (derr) { val_err(&v, 0); return v; }
+                    }
                 } else if (f == FN_HYPOT) {
                     if (csn_is_zero(&ag.sum)) {
                         csn_zero(&v.num);      /* all operands zero */
@@ -976,7 +1015,7 @@ Val cs_fn_stats(int f, P *ps)
                         derr = csn_sqrt(&v.num, &ag.sum);
                         if (!derr)
                             derr = csn_scale10(&v.num, &v.num,
-                                               ag.ksc);
+                                               ag.u.ksc);
                         if (derr) { val_err(&v, 0); return v; }
                     }
                 } else if (f == FN_CNT) {
