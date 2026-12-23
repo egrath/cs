@@ -100,12 +100,96 @@ static int integ_visit(void *ctx, const Csn *x, const Csn *y)
 }
 
 
+/* the specialized folds live in their OWN frames (the stabilization
+ * work order's stack investigation): agg_item's automatic storage
+ * stays sized for the common SUM/MIN/MAX/CNT path, and the XOR/
+ * HYPOT/PRODUCT temporaries exist only when those functions run.
+ * Each returns -1 = ok, else the error code; the accumulator state
+ * is the caller's CsAgg (nesting-safe - no shared statics). */
+
+static int agg_xor(CsAgg *ag, const Csn *num)
+{
+    Csn one, na, nb, m1, m2;
+    int err;
+    if (csn_cmp(num, &cs_fuzzy_zero) < 0 ||
+        csn_cmp(num, &cs_fuzzy_one) > 0) return 0;
+    csn_from_int(&one, 1);
+    err = csn_sub(&na, &one, &ag->sum);        /* 1 - acc */
+    if (err) return 0;
+    err = csn_sub(&nb, &one, num);             /* 1 - x */
+    if (err) return 0;
+    if (csn_cmp(&ag->sum, &nb) < 0) csn_copy(&m1, &ag->sum);
+    else csn_copy(&m1, &nb);
+    if (csn_cmp(&na, num) < 0) csn_copy(&m2, &na);
+    else csn_copy(&m2, num);
+    if (csn_cmp(&m1, &m2) > 0) csn_copy(&ag->sum, &m1);
+    else csn_copy(&ag->sum, &m2);
+    return -1;
+}
+
+static int agg_hypot(CsAgg *ag, const Csn *num)
+{
+    Csn t, q;
+    int err;
+    csn_copy(&t, num);
+    t.sign = 0;                                /* |x| */
+    /* THE SCALE (stabilized 2026-12-23): the FIRST NONZERO
+     * contribution establishes it at ANY exponent sign - the old
+     * zero-initialized ksc only ever grew from 0, so an
+     * all-negative-exponent sequence (3E-501...) squared its
+     * operands unscaled and underflowed to 0.  Leading zeros
+     * establish nothing (their exp10 is 0); a larger exponent
+     * rescales EXACTLY afterwards (a shift; k grows monotonically
+     * so the shift never overflows). */
+    if (!csn_is_zero(&t)) {
+        if (csn_is_zero(&ag->sum)) {
+            ag->u.ksc = t.exp10;
+        } else if (t.exp10 > ag->u.ksc) {
+            err = csn_scale10(&ag->sum, &ag->sum,
+                              2 * (ag->u.ksc - t.exp10));
+            if (err) return 0;
+            ag->u.ksc = t.exp10;
+        }
+    }
+    err = csn_scale10(&t, &t, -ag->u.ksc);     /* xs = |x|/10^k */
+    if (err) return 0;                         /* overflow: |x|/10^k */
+                                               /* > EMAX is the */
+                                               /* true-result case */
+    err = csn_mul(&q, &t, &t);                 /* xs^2 <= 1 */
+    if (err) return 0;
+    err = csn_add(&ag->sum, &ag->sum, &q);
+    if (err) return 0;
+    return -1;
+}
+
+static int agg_product(CsAgg *ag, const Csn *num)
+{
+    int err;
+    /* the STABLE streaming product (stabilized 2026-12-23): the
+     * accumulator is pre-scaled to its own mantissa (exp10 ~0, an
+     * EXACT shift) before every multiply and the exponent banks in
+     * u.pexp - the true running product is acc * 10^pexp at all
+     * times, so intermediate overflow/underflow never destroys a
+     * representable result.  The identity 1 start makes a
+     * no-numeric range give 1 (the user's call).  A zero factor
+     * zeroes the accumulator and LATER operands keep evaluating. */
+    if (csn_is_zero(num)) { csn_zero(&ag->sum); return -1; }
+    if (!csn_is_zero(&ag->sum)) {
+        int oe = ag->sum.exp10;
+        err = csn_scale10(&ag->sum, &ag->sum, -oe);
+        if (err) return 0;
+        ag->u.pexp += (long) oe;
+    }
+    err = csn_mul(&ag->sum, &ag->sum, num);
+    if (err) return 0;
+    return -1;
+}
+
 /* -1 = ok, else the error code (0 = the value-range class) */
 static int agg_item(CsAgg *ag, int f, const Csn *num)
 {
     int err;
     Csn t, nn, delta, adj, d2;
-    Csn one, na, nb, m1, m2, q;
     switch (f) {
     case FN_SUM:
     case FN_AVG:
@@ -165,90 +249,29 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
         if (err) return 0;
         break;
     case FN_PRODUCT:
-        /* the STABLE streaming product (stabilized 2026-12-23): the
-         * accumulator is pre-scaled to its own mantissa (exp10 ~0,
-         * an EXACT shift) before every multiply and the exponent
-         * banks in u.pexp - the true running product is
-         * acc * 10^pexp at all times, so intermediate
-         * overflow/underflow never destroys a representable result
-         * (PRODUCT(1E-600,1E-600,1E600) = 1E-600; the old direct
-         * chain underflowed to 0 mid-stream).  The identity 1 start
-         * makes a no-numeric range give 1 (the user's call).  A zero
-         * factor zeroes the accumulator and LATER operands keep
-         * evaluating and validating. */
-        if (csn_is_zero(num)) { csn_zero(&ag->sum); break; }
-        if (!csn_is_zero(&ag->sum)) {
-            int oe = ag->sum.exp10;
-            err = csn_scale10(&ag->sum, &ag->sum, -oe);
-            if (err) return 0;
-            ag->u.pexp += (long) oe;
-        }
-        err = csn_mul(&ag->sum, &ag->sum, num);
-        if (err) return 0;
+        /* the stable streaming product (the details in agg_product) */
+        err = agg_product(ag, num);
+        if (err >= 0) return err;
         break;
     case FN_FXOR:
-        /* the variadic Zadeh XOR (work order 2026-12-23): the binary
-         * op MAX(MIN(x,1-y),MIN(1-x,y)) applied successively, left
-         * to right; the identity 0 (XOR(0,x) = x); every operand in
-         * [0,1] - a late violation is still Error 0 (the stream
+        /* the variadic Zadeh XOR: the binary op applied successively,
+         * left to right; the identity 0 (XOR(0,x) = x); every operand
+         * in [0,1] - a late violation is still Error 0 (the stream
          * keeps evaluating; no threshold conversion) */
-        if (csn_cmp(num, &cs_fuzzy_zero) < 0 ||
-            csn_cmp(num, &cs_fuzzy_one) > 0) return 0;
-        csn_from_int(&one, 1);
-        err = csn_sub(&na, &one, &ag->sum);        /* 1 - acc */
-        if (err) return 0;
-        err = csn_sub(&nb, &one, num);             /* 1 - x */
-        if (err) return 0;
-        if (csn_cmp(&ag->sum, &nb) < 0) csn_copy(&m1, &ag->sum);
-        else csn_copy(&m1, &nb);
-        if (csn_cmp(&na, num) < 0) csn_copy(&m2, &na);
-        else csn_copy(&m2, num);
-        if (csn_cmp(&m1, &m2) > 0) csn_copy(&ag->sum, &m1);
-        else csn_copy(&ag->sum, &m2);
+        err = agg_xor(ag, num);
+        if (err >= 0) return err;
         break;
     case FN_HYPOT:
-        /* the n-arg hypot (work order 2026-12-23): the POWER-OF-TEN
-         * scaled sum of squares - xs = |x| * 10^-k (an EXACT decimal
-         * shift, k = the largest operand exponent so far), sq = xs^2
-         * <= 1 (no overflow ever), acc = sum sq (<= n, no overflow).
-         * NOT a naive SQRT(SUMSQ()) (the squares would overflow for
-         * |x| ~ 1E500) and NOT the value-division scaling (a
-         * non-terminating x/m truncated - 3-4-12 lost the exact 13).
-         * A shift beyond the exponent range underflows to 0: the
-         * honest negligible-contribution rule (1E-500 next to
-         * 1E500).  The final result = sqrt(acc) * 10^k. */
-        csn_copy(&t, num);
-        t.sign = 0;                                /* |x| */
-        /* THE SCALE (stabilized 2026-12-23): the FIRST NONZERO
-         * operand establishes it at ANY exponent sign - the old
-         * zero-initialized ksc only ever grew from 0, so an
-         * all-negative-exponent sequence (3E-501...) squared its
-         * operands unscaled and underflowed to 0.  Leading zeros
-         * establish nothing (their exp10 is 0); a larger exponent
-         * rescales EXACTLY afterwards (a shift; k grows
-         * monotonically so the shift never overflows). */
-        if (!csn_is_zero(&t)) {
-            if (csn_is_zero(&ag->sum)) {
-                /* the first nonzero CONTRIBUTION establishes the
-                 * scale - `started` means only "an item was seen"
-                 * (a leading zero must not block the init) */
-                ag->u.ksc = t.exp10;
-            } else if (t.exp10 > ag->u.ksc) {
-                err = csn_scale10(&ag->sum, &ag->sum,
-                                  2 * (ag->u.ksc - t.exp10));
-                if (err) return 0;
-                ag->u.ksc = t.exp10;
-            }
-        }
-        err = csn_scale10(&t, &t, -ag->u.ksc);     /* xs = |x|/10^k */
-        if (err) return 0;                         /* overflow: |x|/10^k */
-                                                   /* > EMAX is the */
-                                                   /* true-result case */
-        err = csn_mul(&q, &t, &t);                 /* xs^2 <= 1 */
-        if (err) return 0;
-        err = csn_add(&ag->sum, &ag->sum, &q);
-        if (err) return 0;
+        /* the n-arg hypot: the POWER-OF-TEN scaled sum of squares
+         * (the details in agg_hypot) */
+        err = agg_hypot(ag, num);
+        if (err >= 0) return err;
         break;
+        /* NOTE: the helper results RETURN THROUGH THE TAIL - the
+         * cnt/started bookkeeping below must run for every mode
+         * (an early return here made the finalizer see cnt == 0:
+         * XOR/HYPOT answered 0 and PRODUCT answered 1 - the
+         * refactor's own regression, caught by the pins). */
     case FN_SUMSQ:
     case FN_RMS:
         /* the running sum of squares (engineering batch B) */
