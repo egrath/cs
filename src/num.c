@@ -1741,14 +1741,25 @@ int csn_perm(Csn *r, const Csn *n, const Csn *k)
     return CSN_OK;
 }
 
+/* the GCD/LCM operand validation, PURE BCD (the stabilization batch,
+ * 2026-12-23): 0 = valid, 1 = invalid.  Zero is valid.  The value is
+ * an integer iff every digit sits at place >= 0 (exp10 >= ndig - the
+ * same invariant csn_int_val itself tests); at most 12 integer digits
+ * (exp10 <= 12 - the integer part spans places exp10-1..0).  NO
+ * native-integer conversion: csn_int_val's 9-digit long-safety gate
+ * silently limited GCD/LCM to nine digits (GCD(1000000000,2) was an
+ * error; the documented domain is twelve). */
+int csn_gcd_ok(const Csn *a)
+{
+    if (a->ndig == 0) return 0;         /* zero: valid */
+    if (a->exp10 < a->ndig) return 1;   /* a digit below the units */
+    if (a->exp10 > 12) return 1;        /* more than 12 integer digits */
+    return 0;
+}
+
 static int gcd_err(const Csn *a)
 {
-    /* csn_int_val caps at 15 integer digits; longs hold 18 - use 12 to
-     * keep LCM products safely inside the mantissa */
-    long k;
-    if (!csn_int_val(a, &k)) return 1;
-    if (a->exp10 > 12) return 1;
-    return 0;
+    return csn_gcd_ok(a);
 }
 
 /* the BCD euclid: g = gcd(|a|, |b|), no native arithmetic (the old
@@ -1790,8 +1801,12 @@ int csn_lcm(Csn *r, const Csn *a, const Csn *b)
 {
     Csn aa, bb, g, l;
     int err;
-    if (csn_is_zero(a) || csn_is_zero(b)) { mkzero(r); return CSN_OK; }
+    /* VALIDATE FIRST (the stabilization batch): the zero check used to
+     * precede validation, so LCM(0,1.5) returned 0 while LCM(1.5,0)
+     * errored - argument-order-dependent validation; an already-zero
+     * accumulator must never suppress operand validation */
     if (gcd_err(a) || gcd_err(b)) return CSN_ER_DOMAIN;
+    if (csn_is_zero(a) || csn_is_zero(b)) { mkzero(r); return CSN_OK; }
     /* LCM >= 0 by convention: the old long-math mapped a NEGATIVE
      * product to "overflow" (LCM(-4,6) errored instead of 12 - the
      * user's report, 2026-11-16) */

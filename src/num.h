@@ -86,6 +86,7 @@ int  csn_digamma(Csn *r, const Csn *x);       /* psi(x)                  */
 int  csn_comb(Csn *r, const Csn *n, const Csn *k);
 int  csn_perm(Csn *r, const Csn *n, const Csn *k);
 int  csn_gcd(Csn *r, const Csn *a, const Csn *b);
+int    csn_gcd_ok(const Csn *a);          /* the GCD/LCM operand validation (pure BCD): 0 = valid */
 int  csn_lcm(Csn *r, const Csn *a, const Csn *b);
 int  csn_round(Csn *r, const Csn *x, const Csn *d);  /* round to d decimals */
 int  csn_trunc(Csn *r, const Csn *x, const Csn *d);  /* truncate to d decs  */

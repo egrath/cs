@@ -1513,6 +1513,41 @@ void cs_run_tests(void)
         ckc("eqv LCM rect", "LCM(A1>B3)", "+1.2000000000000E+3");
         ckc("eqv PRODUCT col", "PRODUCT(A1>A3)", "+1.2000000000000E+3");
         ckc("eqv PRODUCT rect", "PRODUCT(A1>B3)", "+4.6080000000000E+5");
+        /* ===== BATCH A (the stabilization work order): integer
+         * correctness - each pin reproduced its defect BEFORE the fix
+         * (the demonstration run is in the batch record) ===== */
+        cke("A GCD 1.5 single", "GCD(1.5)", -1);
+        cke("A GCD -0.25 single", "GCD(-0.25)", -1);
+        cke("A GCD 1.5 with 2", "GCD(1.5,2)", -1);
+        ckc("A GCD 10 digits", "GCD(1000000000,2)", "+2.0000000000000E+1");
+        ckc("A GCD 11 digits", "GCD(10000000000,2)", "+2.0000000000000E+1");
+        ckc("A GCD 12 digits", "GCD(100000000000,2)", "+2.0000000000000E+1");
+        ckc("A GCD 12-digit max", "GCD(999999999999,3)", "+3.0000000000000E+1");
+        ckc("A GCD single 12", "GCD(999999999999)", "+9.9999999999900E+12");
+        cke("A GCD 13 digits single", "GCD(1000000000000)", -1);
+        cke("A GCD 13 digits pair", "GCD(1000000000000,2)", -1);
+        cke("A GCD 1E12", "GCD(1E12)", -1);
+        ckc("A LCM 10 digits", "LCM(1000000000,2)", "+1.0000000000000E+10");
+        ckc("A LCM 10-digit step", "LCM(100000,10001,1)", "+1.0001000000000E+10");
+        ckc("A LCM order indep", "LCM(1,100000,10001)", "+1.0001000000000E+10");
+        ckc("A LCM rev order", "LCM(10001,1,100000)", "+1.0001000000000E+10");
+        ckc("A LCM single 12", "LCM(999999999999,1)", "+9.9999999999900E+12");
+        cke("A LCM cap pair", "LCM(999999999999,2)", -1);
+        cke("A LCM 0 then frac", "LCM(0,1.5)", -1);
+        cke("A LCM frac then 0", "LCM(1.5,0)", -1);
+        cke("A LCM 0,2,1.5", "LCM(0,2,1.5)", -1);
+        cke("A LCM 0 1E15", "LCM(0,1E15)", -1);
+        ckc("A LCM 0 and 12-digit", "LCM(0,999999999999)", "0");
+        ckc("A GCD 0,0,6", "GCD(0,0,6)", "+6.0000000000000E+1");
+        ckc("A GCD 0 single", "GCD(0)", "0");
+        cke("A GCD 0,0", "GCD(0,0)", -1);
+        cke("A GCD 0,0,0", "GCD(0,0,0)", -1);
+        ckc("A GCD 0,6,0", "GCD(0,6,0)", "+6.0000000000000E+1");
+        ckc("A GCD 6,0,0", "GCD(6,0,0)", "+6.0000000000000E+1");
+        ckc("A GCD 0,0,-12,18", "GCD(0,0,-12,18)", "+6.0000000000000E+1");
+        setv(6, 0, "1.5");                     /* G1 = 1.5 */
+        cke("A GCD range single frac", "GCD(G1>G3)", -1);
+        cke("A LCM range single frac", "LCM(G1>G3)", -1);
         /* GCD/LCM: variadic, single operand, nesting, mixes */
         ckc("GCD 4 args", "GCD(12,18,24,30)", "+6.0000000000000E+1");
         ckc("GCD 1 arg", "GCD(12)", "+1.2000000000000E+2");

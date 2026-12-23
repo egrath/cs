@@ -136,11 +136,16 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
             csn_copy(&ag->ext, num);
         break;
     case FN_GCD:
-        /* the running GCD (variadic, work order 2026-12-23): the
-         * identity is 0 (gcd(0,x) = |x|).  The integer/12-digit
-         * validation fires per item inside csn_gcd - NEVER
-         * suppressed by an already-converged accumulator (the
-         * evaluation rule); GCD(0,0) stays a domain error. */
+        /* the running GCD (variadic; stabilized 2026-12-23): EVERY
+         * operand validates first - including the first one, single
+         * operands, range cells and zeros (the old first-operand
+         * copy path skipped the check: GCD(1.5) returned 1.5,
+         * GCD(1000000000000) returned a value).  Zero operands are
+         * VALID but skip the math; the all-zero domain rule applies
+         * at finalization (GCD(0) = 0, GCD(0,0) = Error 0,
+         * GCD(0,0,6) = 6). */
+        if (csn_gcd_ok(num)) return 0;
+        if (csn_is_zero(num)) break;
         if (!ag->started) {
             csn_copy(&t, num);
             t.sign = 0;
@@ -950,8 +955,18 @@ Val cs_fn_stats(int f, P *ps)
                 } else if (f == FN_SUMABS || f == FN_SUMPOS ||
                            f == FN_SUMNEG) {
                     csn_copy(&v.num, &ag.sum);
-                } else if (f == FN_GCD || f == FN_LCM ||
-                           f == FN_PRODUCT || f == FN_FXOR) {
+                } else if (f == FN_GCD) {
+                    /* the all-zero domain rule: >= 2 numeric operands
+                     * and every one of them zero -> Error 0 (the
+                     * binary GCD(0,0) refusal, generalized); one zero
+                     * or none -> 0 */
+                    if (ag.cnt >= 2 && csn_is_zero(&ag.sum)) {
+                        val_err(&v, 0);
+                        return v;
+                    }
+                    csn_copy(&v.num, &ag.sum);
+                } else if (f == FN_LCM || f == FN_PRODUCT ||
+                           f == FN_FXOR) {
                     csn_copy(&v.num, &ag.sum);
                 } else if (f == FN_HYPOT) {
                     if (csn_is_zero(&ag.sum)) {
