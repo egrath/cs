@@ -3442,3 +3442,24 @@ PREVIOUS BATCH (5 items, verified):
   ordered - the fifteenth batch through the branch rule; the
   aggregation stabilization phase FINISHED.  --test 1241; both
   sanitizer gates standing; the clean-checkout gates verified.
+- THE PCTFIX BATCH (work order, 2026-12-23, branch pctfix): the
+  FINAL percentile correction + the sanitizer diagnostics.  (1) the
+  interpolation's small weighted terms underflowed at the lower
+  boundary ((1-0.5)*-0.1E-999 = -0.5*10^-1000 became 0; 8 failing
+  pins reproduced it) - the fix: both neighbors COPIED and scaled
+  UP by a common power of ten when either sits below exp10 -997
+  (the smaller rises to -997, the larger capped below the overflow
+  ceiling; an empty window = the honest negligible underflow), the
+  sign-aware forms run on the copies, the result scales back
+  exactly.  (2) the sanitizer gates' set -e swallowed the failure
+  diagnostics (a failed clang aborted before the reporting block) -
+  explicit if/else handlers for compile/link/run; the ASAN gate's
+  post-run check greps the broad diagnostic class;
+  tests/gate_failure_test.sh verifies all 12 controlled failure
+  conditions (the wrapper fixtures taught: -c and -o coexist in a
+  compile, the -o value is the FIRST arg after -o).
+  tests/agg_ref.py's automatic comparison: 1458 cases (1276
+  representable + 182 genuine-underflow assertions), 0 failed -
+  the matrix's value/expression agreement and the 0.d spelling
+  were the fixture traps.  VERIFIED: --test 1254 (baseline 1241);
+  both sanitizer gates clean; the gate failure test all-conditions.
