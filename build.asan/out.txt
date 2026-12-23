@@ -329,8 +329,10 @@ ok   FXOR 0.2,0.8             = +8.0000000000000E+0
 ok   FXOR 0.3,0.3             = +3.0000000000000E+0
 ok   FXOR 0.3,0.7             = +7.0000000000000E+0
 ok   FXOR 1.1,0.5             -> Error -1
-ok   FXOR 1 arg               -> Error 3
-ok   FXOR 3 args              -> Error 3
+ok   FXOR 1 arg               = +5.0000000000000E+0
+ok   FXOR 3 args              = +5.0000000000000E+0
+ok   FXOR 4 args              = +1.0000000000000E+1
+ok   XOR fold = nested binary = 0
 ok   double negation          = +2.5000000000000E+0
 ok   AND x,1                  = +3.0000000000000E+0
 ok   AND x,0                  = 0
@@ -377,7 +379,9 @@ ok   HYPOT 0,0                = 0
 ok   HYPOT 0,7                = +7.0000000000000E+1
 ok   HYPOT huge               = +1.4142135623730E+501
 ok   HYPOT tiny               = +1.4142135623730E-499
-ok   HYPOT 1 arg              -> Error 3
+ok   HYPOT 1 arg              = +1.0000000000000E+1
+ok   HYPOT 3 dims             = +1.3000000000000E+2
+ok   HYPOT neg single         = +5.0000000000000E+1
 ok   HYPOT text               -> Error 6
 ok   ATAN2 1,1                = +7.8539816339744E+0
 ok   ATAN2 1,-1               = +2.3561944901923E+1
@@ -438,6 +442,91 @@ ok   AVG streams 513          = +1.0000000000000E+1
 ok   MAX streams 513          = +1.0000000000000E+1
 ok   MIN streams 513          = +1.0000000000000E+1
 ok   CNT streams 513          = +5.1300000000000E+3
+ok   eqv SUM rect+lit         = +5.2000000000000E+2
+ok   eqv SUM two rects        = +5.2000000000000E+2
+ok   eqv SUM refs             = +5.2000000000000E+2
+ok   eqv SUM lits             = +5.2000000000000E+2
+ok   eqv SUM nested           = +5.2000000000000E+2
+ok   eqv GCD rect             = +2.0000000000000E+1
+ok   eqv GCD +lit             = +1.0000000000000E+1
+ok   eqv LCM rect             = +1.2000000000000E+3
+ok   eqv PRODUCT col          = +1.2000000000000E+3
+ok   eqv PRODUCT rect         = +4.6080000000000E+5
+ok   GCD 4 args               = +6.0000000000000E+1
+ok   GCD 1 arg                = +1.2000000000000E+2
+ok   GCD nested               = +6.0000000000000E+1
+ok   GCD mixed range+lit      = +1.0000000000000E+1
+ok   GCD VAL/REF mix          = +2.0000000000000E+1
+ok   GCD zero-zero            -> Error -1
+ok   GCD zero,x               = +1.8000000000000E+2
+ok   LCM 3 args               = +2.4000000000000E+2
+ok   LCM 1 arg                = +1.2000000000000E+2
+ok   LCM nested               = +2.4000000000000E+2
+ok   LCM mixed                = +6.0000000000000E+2
+ok   LCM zero operand         = 0
+ok   PRODUCT 3 args           = +2.4000000000000E+2
+ok   PRODUCT neg              = -2.4000000000000E+2
+ok   PRODUCT two neg          = +2.4000000000000E+2
+ok   PRODUCT 1 arg            = +5.0000000000000E+1
+ok   PRODUCT zero factor      = 0
+ok   PRODUCT fractions        = +2.5000000000000E+0
+ok   PRODUCT rects+lit        = +9.2160000000000E+5
+ok   PRODUCT nested           = +7.2000000000000E+3
+ok   PRODUCT expr args        = +2.6000000000000E+3
+ok   SUM expr args            = +2.2000000000000E+2
+ok   SUM REF pair             = +6.0000000000000E+1
+ok   SUM VAL/REF              = +6.0000000000000E+1
+ok   SUM dyn range            = +4.2000000000000E+2
+ok   SUM dyn range+more       = +3.5000000000000E+2
+ok   SUM conditional arg      = +2.5000000000000E+2
+ok   SUM dup refs             = +6.0000000000000E+1
+ok   SUM overlap              = +2.4000000000000E+2
+ok   PRODUCT dup              = +4.0000000000000E+1
+ok   SUM single-cell range    = +2.0000000000000E+1
+ok   SUM reversed             = +4.2000000000000E+2
+ok   PRODUCT empty range      = +1.0000000000000E+1
+ok   LCM empty range          = +1.0000000000000E+1
+ok   GCD empty range          = 0
+ok   HYPOT empty range        = 0
+ok   XOR empty range          = 0
+ok   PRODUCT no-numeric       = +1.0000000000000E+1
+ok   PRODUCT empty parens     -> Error 6
+ok   GCD empty parens         -> Error 6
+ok   PRODUCT trailing comma   -> Error 6
+ok   PRODUCT string arg       -> Error 6
+ok   SUM string arg           -> Error 6
+ok   GCD fractional           -> Error -1
+ok   LCM cap                  -> Error -1
+ok   GCD input cap            -> Error -1
+ok   XOR 3 bools              = +1.0000000000000E+1
+ok   XOR 4 bools              = 0
+ok   XOR 0.3,0.7,1            = +3.0000000000000E+0
+ok   XOR late violation       -> Error -1
+ok   XOR negative late        -> Error -1
+ok   XOR fuzzy range          = +3.0000000000000E+0
+ok   XOR VAL/REF              = +6.0000000000000E+0
+ok   XOR nested fuzzies       = +6.0000000000000E+0
+ok   XOR cold-start fold      = +1.0000000000000E+1
+ok   XOR cold-start frac      = +7.0000000000000E+0
+ok   HYPOT 3-4-12 exact       = +1.3000000000000E+2
+ok   HYPOT all zero           = 0
+ok   HYPOT huge               = +5.0000000000000E+501
+ok   HYPOT tiny               = +1.4142135623730E-499
+ok   HYPOT mixed mag          = +1.0000000000000E+501
+ok   HYPOT repeated           = +8.6602540378443E+1
+ok   HYPOT ranges+lit         = +1.9723082923316E+2
+ok   HYPOT overflow result    -> Error -1
+ok   PRODUCT near cap         = +9.8010000000000E+998
+ok   PRODUCT overflow         -> Error -1
+ok   PRODUCT underflow-ok     = +1.0000000000000E-799
+ok   SET operand stays Error 4 -> Error 4
+ok   SET in cond arg, left-to-right = +1.4000000000000E+2
+ok   PCT range+p              = +6.0000000000000E+1
+ok   PCT rects+lit+p          = +6.0000000000000E+1
+ok   PCT VAL out of range     -> Error -1
+ok   QUART rects+q            = +7.0000000000000E+1
+ok   QUART REF q too big      -> Error -1
+ok   the unified aggregation battery
 ok   SUMABS mixed             = +2.4000000000000E+2
 ok   SUMPOS mixed             = +1.5000000000000E+2
 ok   SUMNEG mags              = +9.0000000000000E+1

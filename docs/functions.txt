@@ -10,19 +10,34 @@ lists are comma-separated.  A bare cell reference is a first-class
 value; VAL() is the typed accessor.
 
 Aggregation (streaming, ranges and value lists)
-    SUM(r)          sum; text/empty cells in a range are skipped
-    CNT(r)          count of the numeric values
-    AVG(r)          arithmetic mean (AVERAGE is an alias)
-    MAX(r)          largest value
-    MIN(r)          smallest value
-    MED(r)          median (Excel-style; bounded at 512 values)
-    SUMSQ(r)        sum of squares
-    RMS(r)          root-mean-square
-    SUMABS(r)       sum of |x|
-    SUMPOS(r)       sum of the positive values
-    SUMNEG(r)       sum of the negative magnitudes
-    MAXABS(r)       largest |x|
-    MINABS(r)       smallest |x|
+
+    THE UNIFIED ARGUMENT MODEL (work order 2026-12-23): every
+    aggregation function below takes a variable-length argument list
+    of arbitrary mixtures - numeric literals, negative literals,
+    Booleans, direct cell references, ranges, arithmetic expressions,
+    function results, nested function calls, REF()/VAL() dynamic
+    references and ranges, conditional expressions.  Arguments are
+    evaluated left to right, exactly once; duplicate and overlapping
+    references count for every occurrence.  Empty argument lists give
+    Error 6 (the family's parse code).  Ranges with no numeric values:
+    PRODUCT and LCM give 1 (the multiplicative identity - the user's
+    call), the rest give 0.
+
+    SUM(...)        sum; text/empty cells in a range are skipped
+    CNT(...)        count of the numeric values
+    AVG(...)        arithmetic mean (AVERAGE is an alias)
+    MAX(...)        largest value
+    MIN(...)        smallest value
+    MED(...)        median (Excel-style; bounded at 512 values)
+    SUMSQ(...)      sum of squares
+    RMS(...)        root-mean-square
+    SUMABS(...)     sum of |x|
+    SUMPOS(...)     sum of the positive values
+    SUMNEG(...)     sum of the negative magnitudes
+    MAXABS(...)     largest |x|
+    MINABS(...)     smallest |x|
+    PRODUCT(...)    the product of all operands; a no-numeric range
+                    gives 1; overflow is Error 0
     SUMPRODUCT(r1,r2,...)  the element-wise products, summed; the
                     ranges' element counts must match, single cells
                     are one element (no broadcasting)
@@ -57,8 +72,12 @@ Elementary math
     INVFACT(y)      the inverse factorial (Newton in log space)
     COMBIN(n,k)     combinations (NCR is an alias)
     PERMUT(n,k)     permutations (NPR is an alias)
-    GCD(a,b)        greatest common divisor (pure BCD Euclid)
-    LCM(a,b)        least common multiple
+    GCD(...)        greatest common divisor, variadic (pure BCD
+                    Euclid per fold step; GCD(0,x) = |x|; GCD(0,0)
+                    stays a domain error; integer/12-digit validation
+                    per operand, never suppressed)
+    LCM(...)        least common multiple, variadic; a zero operand
+                    zeroes the LCM; the 12-digit result cap per step
     MOD(a,b)        a - b*INTG(a/b)
     POWER(a,b)      a**b (the ** operator also exists)
     ROUND(x,d)      truncate at d decimals (the engine never rounds)
@@ -82,7 +101,9 @@ Trigonometry (radians; the inverse family publishes at 38 digits)
     RADIANS(x)      degrees -> radians (RAD is an alias)
 
 Engineering
-    HYPOT(a,b)      sqrt(a*a+b*b), scaled (no overflow near 1e500)
+    HYPOT(...)      n-dimensional hypotenuse; power-of-ten scaled
+                    sum of squares (exact shifts - no overflow, no
+                    truncated ratios; tame inputs stay exact)
     CEIL(x) FLOOR(x)
     DB(dB)          20*log10(x)
     DBM(w)          10*log10(w)+30
@@ -114,7 +135,10 @@ are never renumbered by inserts/deletes/copies/sorts)
 
 Fuzzy logic (the Zadeh algebra, [0,1]; the conditional threshold is
 0.7)
-    NOT(x) AND(...)/OR(...) (multi-operand) XOR(x,y)
+    NOT(x) AND(...)/OR(...) (multi-operand)
+    XOR(...)        variadic Zadeh XOR: the binary op applied
+                    successively left to right; every operand in
+                    [0,1], a violation anywhere is Error 0
 
 Root finding
     ROOT(f(x),lo,hi)  the bisection root of the captured expression

@@ -576,52 +576,11 @@ Val cs_fn_math(int f, P *ps)
                 return v;
             }
 
-            if (f == FN_FXOR) {
-                /* XOR(x,y): the Zadeh exclusive-or
-                 * MAX(MIN(x,1-y),MIN(1-x,y)) - exactly two arguments
-                 * (2026-11-15) */
-                Val a = parse_numarg(ps);
-                Val b;
-                Csn one, na, nb, m1, m2;
-                int err;
-                if (!a.good) return a;
-                skip_ws(&ps->p);
-                if (*ps->p != ',') { val_err(&v, 3); val_free(&a); return v; }
-                ps->p++;
-                b = parse_numarg(ps);
-                if (!b.good) { val_free(&a); return b; }
-                skip_ws(&ps->p);
-                if (*ps->p != ')') { val_err(&v, 3); val_free(&a); val_free(&b); return v; }
-                ps->p++;
-                if (csn_cmp(&a.num, &cs_fuzzy_zero) < 0 ||
-                    csn_cmp(&a.num, &cs_fuzzy_one) > 0 ||
-                    csn_cmp(&b.num, &cs_fuzzy_zero) < 0 ||
-                    csn_cmp(&b.num, &cs_fuzzy_one) > 0) {
-                    val_free(&a); val_free(&b); val_err(&v, 0); return v;
-                }
-                csn_from_int(&one, 1);
-                err = csn_sub(&na, &one, &a.num);
-                if (!err) err = csn_sub(&nb, &one, &b.num);
-                /* m1 = MIN(x, 1-y), m2 = MIN(1-x, y) (the exact BCD min) */
-                if (!err) {
-                    if (csn_cmp(&a.num, &nb) < 0) csn_copy(&m1, &a.num);
-                    else csn_copy(&m1, &nb);
-                    if (csn_cmp(&na, &b.num) < 0) csn_copy(&m2, &na);
-                    else csn_copy(&m2, &b.num);
-                    if (csn_cmp(&m1, &m2) > 0) csn_copy(&v.num, &m1);
-                    else csn_copy(&v.num, &m2);
-                }
-                val_free(&a); val_free(&b);
-                if (err) { val_err(&v, 0); return v; }
-                v.good = 1;
-                return v;
-            }
-
             if (f == FN_MOD || f == FN_POWER || f == FN_COMBIN ||
-                f == FN_PERMUT || f == FN_GCD || f == FN_LCM ||
+                f == FN_PERMUT ||
                 f == FN_ROUND || f == FN_TRUNC ||
                 f == FN_NCR || f == FN_NPR ||
-                f == FN_HYPOT || f == FN_ATAN2) {
+                f == FN_ATAN2) {
                 Val a2;
                 int err;
                 Val a = parse_numarg(ps);
@@ -650,17 +609,8 @@ Val cs_fn_math(int f, P *ps)
                 case FN_NPR:
                     err = csn_perm(&v.num, &a.num, &a2.num);
                     break;
-                case FN_GCD:
-                    err = csn_gcd(&v.num, &a.num, &a2.num);
-                    break;
-                case FN_LCM:
-                    err = csn_lcm(&v.num, &a.num, &a2.num);
-                    break;
                 case FN_ROUND:
                     err = csn_round(&v.num, &a.num, &a2.num);
-                    break;
-                case FN_HYPOT:
-                    err = csn_hypot(&v.num, &a.num, &a2.num);
                     break;
                 case FN_ATAN2:
                     err = eng_atan2(&v.num, &a.num, &a2.num);

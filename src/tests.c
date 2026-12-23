@@ -1316,8 +1316,15 @@ void cs_run_tests(void)
         ckc("FXOR 0.3,0.3", "XOR(0.3,0.3)", "+3.0000000000000E+0");
         ckc("FXOR 0.3,0.7", "XOR(0.3,0.7)", "+7.0000000000000E+0");
         cke("FXOR 1.1,0.5", "XOR(1.1,0.5)", -1);
-        cke("FXOR 1 arg", "XOR(0.5)", 3);
-        cke("FXOR 3 args", "XOR(0.5,0.5,0.5)", 3);
+        /* the variadic XOR (work order 2026-12-23): single operand =
+         * the identity; no upper argument limit; the fold is left to
+         * right (the old fixed-arity Error-3 pins are gone) */
+        ckc("FXOR 1 arg", "XOR(0.5)", "+5.0000000000000E+0");
+        /* 0.5 is an ABSORBING element of the Zadeh XOR: the fold
+         * of any number of 0.5s stays 0.5 */
+        ckc("FXOR 3 args", "XOR(0.5,0.5,0.5)", "+5.0000000000000E+0");
+        ckc("FXOR 4 args", "XOR(1,1,1,0)", "+1.0000000000000E+1");
+        ckc("XOR fold = nested binary", "XOR(XOR(XOR(1,1),1),1)", "0");
         /* the mathematical properties */
         ckc("double negation", "NOT(NOT(0.25))", "+2.5000000000000E+0");
         ckc("AND x,1", "AND(0.3,1)", "+3.0000000000000E+0");
@@ -1387,8 +1394,13 @@ void cs_run_tests(void)
         ckc("HYPOT 0,7", "HYPOT(0,7)", "+7.0000000000000E+1");
         ckc("HYPOT huge", "HYPOT(1E500,1E500)", "+1.4142135623730E+501");
         ckc("HYPOT tiny", "HYPOT(1E-500,1E-500)", "+1.4142135623730E-499");
-        cke("HYPOT 1 arg", "HYPOT(1)", 3);
+        /* the variadic HYPOT (work order 2026-12-23): single operand
+         * = |x|; n dimensions */
+        ckc("HYPOT 1 arg", "HYPOT(1)", "+1.0000000000000E+1");
+        ckc("HYPOT 3 dims", "HYPOT(3,4,12)", "+1.3000000000000E+2");
+        ckc("HYPOT neg single", "HYPOT(-5)", "+5.0000000000000E+1");
         cke("HYPOT text", "HYPOT(\"x\",1)", 6);
+
         /* ATAN2: the quadrants and the axes */
         ckc("ATAN2 1,1", "ATAN2(1,1)", "+7.8539816339744E+0");
         ckc("ATAN2 1,-1", "ATAN2(1,-1)", "+2.3561944901923E+1");
@@ -1455,6 +1467,117 @@ void cs_run_tests(void)
         ckc("MAX streams 513", "MAX(A1>C255)", "+1.0000000000000E+1");
         ckc("MIN streams 513", "MIN(A1>C255)", "+1.0000000000000E+1");
         ckc("CNT streams 513", "CNT(A1>C255)", "+5.1300000000000E+3");
+
+        /* ===== THE UNIFIED AGGREGATION MODEL (work order 2026-12-23):
+         * variadic arguments, ranges, dynamic references, expressions
+         * and nesting through the shared streaming engine (fn_stats.c
+         * parse_stream/agg_item) ===== */
+        cs_clear_all();
+        setv(0, 0, "2");  setv(1, 0, "4");     /* A1=2  B1=4  */
+        setv(0, 1, "6");  setv(1, 1, "8");     /* A2=6  B2=8  */
+        setv(0, 2, "10"); setv(1, 2, "12");    /* A3=10 B3=12 */
+        ckc("eqv SUM rect+lit", "SUM(A1>B3,10)", "+5.2000000000000E+2");
+        ckc("eqv SUM two rects", "SUM(A1>A3,B1>B3,10)", "+5.2000000000000E+2");
+        ckc("eqv SUM refs", "SUM(A1,A2,A3,B1,B2,B3,10)", "+5.2000000000000E+2");
+        ckc("eqv SUM lits", "SUM(2,6,10,4,8,12,10)", "+5.2000000000000E+2");
+        ckc("eqv SUM nested", "SUM(SUM(A1>A3),SUM(B1>B3),10)", "+5.2000000000000E+2");
+        ckc("eqv GCD rect", "GCD(A1>B3)", "+2.0000000000000E+1");
+        ckc("eqv GCD +lit", "GCD(A1>B3,3)", "+1.0000000000000E+1");
+        ckc("eqv LCM rect", "LCM(A1>B3)", "+1.2000000000000E+3");
+        ckc("eqv PRODUCT col", "PRODUCT(A1>A3)", "+1.2000000000000E+3");
+        ckc("eqv PRODUCT rect", "PRODUCT(A1>B3)", "+4.6080000000000E+5");
+        /* GCD/LCM: variadic, single operand, nesting, mixes */
+        ckc("GCD 4 args", "GCD(12,18,24,30)", "+6.0000000000000E+1");
+        ckc("GCD 1 arg", "GCD(12)", "+1.2000000000000E+2");
+        ckc("GCD nested", "GCD(GCD(12,18),24)", "+6.0000000000000E+1");
+        ckc("GCD mixed range+lit", "GCD(A1>A3,3)", "+1.0000000000000E+1");
+        ckc("GCD VAL/REF mix", "GCD(VAL(A1),REF(2,1),24)", "+2.0000000000000E+1");
+        cke("GCD zero-zero", "GCD(0,0)", -1);
+        ckc("GCD zero,x", "GCD(0,18)", "+1.8000000000000E+2");
+        ckc("LCM 3 args", "LCM(4,6,8)", "+2.4000000000000E+2");
+        ckc("LCM 1 arg", "LCM(12)", "+1.2000000000000E+2");
+        ckc("LCM nested", "LCM(LCM(4,6),8)", "+2.4000000000000E+2");
+        ckc("LCM mixed", "LCM(A1>A3,12,B1)", "+6.0000000000000E+2");
+        ckc("LCM zero operand", "LCM(4,0,6)", "0");
+        /* PRODUCT: the new variadic product */
+        ckc("PRODUCT 3 args", "PRODUCT(2,3,4)", "+2.4000000000000E+2");
+        ckc("PRODUCT neg", "PRODUCT(-2,3,4)", "-2.4000000000000E+2");
+        ckc("PRODUCT two neg", "PRODUCT(-2,-3,4)", "+2.4000000000000E+2");
+        ckc("PRODUCT 1 arg", "PRODUCT(5)", "+5.0000000000000E+1");
+        ckc("PRODUCT zero factor", "PRODUCT(1,2,0,4)", "0");
+        ckc("PRODUCT fractions", "PRODUCT(0.5,0.5)", "+2.5000000000000E+0");
+        ckc("PRODUCT rects+lit", "PRODUCT(A1>A3,B1>B3,2)", "+9.2160000000000E+5");
+        ckc("PRODUCT nested", "PRODUCT(SUM(A1>A3),VAL(B1),REF(1,3))", "+7.2000000000000E+3");
+        ckc("PRODUCT expr args", "PRODUCT(A1*2,B2+5,SQRT(25))", "+2.6000000000000E+3");
+        /* expressions, dynamic references, conditionals as arguments */
+        ckc("SUM expr args", "SUM(A1*2,B2+5,SQRT(25))", "+2.2000000000000E+2");
+        ckc("SUM REF pair", "SUM(REF(1,1),REF(2,1))", "+6.0000000000000E+1");
+        ckc("SUM VAL/REF", "SUM(VAL(A1),VAL(REF(2,1)))", "+6.0000000000000E+1");
+        ckc("SUM dyn range", "SUM(REF(1,1)>REF(2,3))", "+4.2000000000000E+2");
+        ckc("SUM dyn range+more", "SUM(REF(1,1)>REF(1,B1),5,B3)", "+3.5000000000000E+2");
+        ckc("SUM conditional arg", "SUM((A1=1):10:20,5)", "+2.5000000000000E+2");
+        /* duplicates and overlaps count multiply */
+        ckc("SUM dup refs", "SUM(A1,A1,A1)", "+6.0000000000000E+1");
+        ckc("SUM overlap", "SUM(A1>A2,A2>A3)", "+2.4000000000000E+2");
+        ckc("PRODUCT dup", "PRODUCT(A1,A1)", "+4.0000000000000E+1");
+        /* single-cell and reversed ranges */
+        ckc("SUM single-cell range", "SUM(A1>A1)", "+2.0000000000000E+1");
+        ckc("SUM reversed", "SUM(B3>A1)", "+4.2000000000000E+2");
+        /* the no-numeric-range rules: PRODUCT/LCM -> 1 (the user's
+         * call, 2026-12-23), GCD/HYPOT/XOR -> 0 (their identities) */
+        ckc("PRODUCT empty range", "PRODUCT(Z1>Z9)", "+1.0000000000000E+1");
+        ckc("LCM empty range", "LCM(Z1>Z9)", "+1.0000000000000E+1");
+        ckc("GCD empty range", "GCD(Z1>Z9)", "0");
+        ckc("HYPOT empty range", "HYPOT(Z1>Z9)", "0");
+        ckc("XOR empty range", "XOR(Z1>Z9)", "0");
+        ckc("PRODUCT no-numeric", "PRODUCT(D1>D2)", "+1.0000000000000E+1");
+        cke("PRODUCT empty parens", "PRODUCT()", 6);
+        cke("GCD empty parens", "GCD()", 6);
+        cke("PRODUCT trailing comma", "PRODUCT(1,)", 6);
+        cke("PRODUCT string arg", "PRODUCT(\"a\",1)", 6);
+        cke("SUM string arg", "SUM(\"a\",1)", 6);
+        cke("GCD fractional", "GCD(1.5,2)", -1);
+        cke("LCM cap", "LCM(999999999999,2)", -1);
+        cke("GCD input cap", "GCD(10000000000000,2)", -1);
+        /* the variadic XOR: folds, ranges, cold start */
+        ckc("XOR 3 bools", "XOR(1,1,1)", "+1.0000000000000E+1");
+        ckc("XOR 4 bools", "XOR(1,1,1,1)", "0");
+        ckc("XOR 0.3,0.7,1", "XOR(0.3,0.7,1)", "+3.0000000000000E+0");
+        cke("XOR late violation", "XOR(1,1,5,0)", -1);
+        cke("XOR negative late", "XOR(0,-0.1,1)", -1);
+        setv(2, 0, "0.3"); setv(2, 1, "0.7"); setv(2, 2, "1");  /* C1..C3 */
+        ckc("XOR fuzzy range", "XOR(C1>C3)", "+3.0000000000000E+0");
+        setv(4, 0, "0.6"); setv(4, 1, "0.4");                    /* E1,E2 */
+        ckc("XOR VAL/REF", "XOR(VAL(E1),E2)", "+6.0000000000000E+0");
+        ckc("XOR nested fuzzies", "XOR(AND(E1,E2),OR(E1,E2))", "+6.0000000000000E+0");
+        cs_fuzzy_reset();
+        ckc("XOR cold-start fold", "XOR(1,1,1)", "+1.0000000000000E+1");
+        ckc("XOR cold-start frac", "XOR(0.3,0.7)", "+7.0000000000000E+0");
+        /* HYPOT: n dimensions and the exponent extremes */
+        ckc("HYPOT 3-4-12 exact", "HYPOT(3,4,12)", "+1.3000000000000E+2");
+        ckc("HYPOT all zero", "HYPOT(0,0,0)", "0");
+        ckc("HYPOT huge", "HYPOT(3E500,4E500)", "+5.0000000000000E+501");
+        ckc("HYPOT tiny", "HYPOT(1E-500,1E-500)", "+1.4142135623730E-499");
+        ckc("HYPOT mixed mag", "HYPOT(1E500,1E-500)", "+1.0000000000000E+501");
+        ckc("HYPOT repeated", "HYPOT(5,5,5)", "+8.6602540378443E+1");
+        ckc("HYPOT ranges+lit", "HYPOT(A1>A3,B1>B3,5)", "+1.9723082923316E+2");
+        cke("HYPOT overflow result", "HYPOT(9.5E998,9.5E998)", -1);
+        /* PRODUCT/LCM near the representational limits */
+        ckc("PRODUCT near cap", "PRODUCT(9.9E498,9.9E498)", "+9.8010000000000E+998");
+        cke("PRODUCT overflow", "PRODUCT(1E500,1E500)", -1);
+        ckc("PRODUCT underflow-ok", "PRODUCT(1E-400,1E-400)", "+1.0000000000000E-799");
+        /* evaluation order and side effects in arguments */
+        cke("SET operand stays Error 4", "SUM(SET(A9,5),1)", 4);
+        ckc("SET in cond arg, left-to-right", "SUM((1):SET(A9,7);A9:0,A9)", "+1.4000000000000E+2");
+        /* PCT/QUART: the unified data portion, the trailing scalar */
+        ckc("PCT range+p", "PCT(A1>A3,0.5)", "+6.0000000000000E+1");
+        ckc("PCT rects+lit+p", "PCT(A1>A3,B1>B3,5,0.5)", "+6.0000000000000E+1");
+        cke("PCT VAL out of range", "PCT(A1>A3,VAL(B1))", -1);
+        ckc("QUART rects+q", "QUART(A1>A3,B1>B3,2)", "+7.0000000000000E+1");
+        cke("QUART REF q too big", "QUART(A1>A3,REF(3,1))", -1);
+        cs_clear_all();          /* no sheet state leaks downstream */
+        printf("ok   the unified aggregation battery\n");
+
         /* the statistics over a SEEDED range (engineering batch B):
          * A1..A5 = 1..5 */
         cs_clear_all();

@@ -768,6 +768,48 @@ budget) aggregates in constant memory.  `MED` keeps a bounded buffer
 of **512 values**; a range beyond that returns an error rather than a
 silently truncated median.
 
+### The unified argument model (work order 2026-12-23)
+
+Every aggregation function takes a **variable-length argument list of
+arbitrary mixtures** — numeric literals, negative literals, Booleans,
+direct cell references, ranges, arithmetic expressions, function
+results, nested function calls (including nested aggregations),
+dynamic references and ranges built with `REF()`, `VAL()` accessors
+and conditional expressions:
+
+    +SUM(1,2,3,4)                     10
+    +SUM(A1>B5,10,B3,20)              ranges, literals and refs mix
+    +SUM(A1*2,B2+5,SQRT(25))          expressions as arguments
+    +SUM(SUM(A1>A5),SUM(B1>B5))       nested aggregations
+    +SUM(REF(1,1),REF(2,1))           dynamic references
+    +SUM(REF(1,1)>REF(1,B1),5,C3)     dynamically constructed ranges
+    +SUM((A1=1):10:20,5)              conditional expressions
+
+Arguments are evaluated **left to right, exactly once** (a `SET` in a
+conditional argument is observable by the next argument); duplicate
+and overlapping references count for **every occurrence**; an empty
+argument list gives Error 6, a direct string argument Error 6 (the
+strict mixing rule — ranges *skip* their text instead).  A range with
+no numeric values gives **0** for SUM/MAX/MIN/GCD/HYPOT/XOR and **1**
+for `PRODUCT` and `LCM` (the multiplicative identity — the user's
+call: a 0 would destroy the whole expression).
+
+The newly variadic functions:
+
+    +GCD(12,18,24,30)        6      (GCD(0,x)=|x|; GCD(0,0) is an error)
+    +LCM(4,6,8)              24     (a zero operand zeroes the LCM;
+                                     the 12-digit result cap per step)
+    +HYPOT(3,4,12)           13     (n dimensions; power-of-ten scaled
+                                     sum of squares — exact shifts, no
+                                     overflow at 1e500 magnitudes)
+    +XOR(1,1,1,0)            1      (the Zadeh binary op folded left to
+                                     right; every operand in [0,1])
+    +PRODUCT(-2,-3,4)        24     (new; a no-numeric range gives 1)
+
+`PRODUCT` is the streaming product of all operands: a real zero
+factor still zeroes the result (`PRODUCT(1,2,0,4)` = 0), overflow is
+Error 0, and the no-numeric-range rule above applies.
+
 ### Sorting: the `;#` command
 
 The range must be **vertical**: a single-column range (`A1>A5`)

@@ -50,6 +50,10 @@ typedef struct {
     Csn m2;         /* VAR family: the sum of squared deviations */
     int cnt;
     int started;    /* an extreme was stored */
+    int ksc;        /* HYPOT: the power-of-ten scale (10^ksc); the
+                     * decimal-point shifts are EXACT in BCD, so tame
+                     * inputs keep every digit (the value-division
+                     * scaling truncated non-terminating ratios) */
 } CsAgg;
 
 
@@ -80,7 +84,7 @@ typedef enum {
     FN_CLAMP, FN_DIST, FN_LERP, FN_UNLERP,
     FN_SUMSQ, FN_RMS, FN_VAR, FN_VARP, FN_STDEV, FN_STDEVP,
     FN_SUMABS, FN_SUMPOS, FN_SUMNEG, FN_MAXABS, FN_MINABS,
-    FN_SUMPRODUCT,
+    FN_SUMPRODUCT, FN_PRODUCT,
     FN_PCT, FN_QUART,
     FN_CORR, FN_RSQ, FN_INTEG,
     FN_CONV,

@@ -105,6 +105,7 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
 {
     int err;
     Csn t, nn, delta, adj, d2;
+    Csn one, na, nb, m1, m2, q;
     switch (f) {
     case FN_SUM:
     case FN_AVG:
@@ -133,6 +134,88 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
             csn_cmp(num, &cs_fuzzy_one) > 0) return 0;
         if (!ag->started || csn_cmp(num, &ag->ext) > 0)
             csn_copy(&ag->ext, num);
+        break;
+    case FN_GCD:
+        /* the running GCD (variadic, work order 2026-12-23): the
+         * identity is 0 (gcd(0,x) = |x|).  The integer/12-digit
+         * validation fires per item inside csn_gcd - NEVER
+         * suppressed by an already-converged accumulator (the
+         * evaluation rule); GCD(0,0) stays a domain error. */
+        if (!ag->started) {
+            csn_copy(&t, num);
+            t.sign = 0;
+            csn_copy(&ag->sum, &t);
+            break;
+        }
+        err = csn_gcd(&ag->sum, &ag->sum, num);
+        if (err) return 0;
+        break;
+    case FN_LCM:
+        /* the running LCM: the identity 1 start (the no-data rule -
+         * the user's PRODUCT decision generalized); a zero operand
+         * zeroes the whole LCM (the existing convention); the
+         * |a|/g*b rule keeps intermediates small and the 12-digit
+         * cap fires per step */
+        err = csn_lcm(&ag->sum, &ag->sum, num);
+        if (err) return 0;
+        break;
+    case FN_PRODUCT:
+        /* the running product (new, variadic): the identity 1 start
+         * makes a no-numeric range give 1 (the user's call - 0 would
+         * destroy the whole expression); a real zero factor still
+         * zeroes the product; overflow aborts (Error 0) */
+        err = csn_mul(&ag->sum, &ag->sum, num);
+        if (err) return 0;
+        break;
+    case FN_FXOR:
+        /* the variadic Zadeh XOR (work order 2026-12-23): the binary
+         * op MAX(MIN(x,1-y),MIN(1-x,y)) applied successively, left
+         * to right; the identity 0 (XOR(0,x) = x); every operand in
+         * [0,1] - a late violation is still Error 0 (the stream
+         * keeps evaluating; no threshold conversion) */
+        if (csn_cmp(num, &cs_fuzzy_zero) < 0 ||
+            csn_cmp(num, &cs_fuzzy_one) > 0) return 0;
+        csn_from_int(&one, 1);
+        err = csn_sub(&na, &one, &ag->sum);        /* 1 - acc */
+        if (err) return 0;
+        err = csn_sub(&nb, &one, num);             /* 1 - x */
+        if (err) return 0;
+        if (csn_cmp(&ag->sum, &nb) < 0) csn_copy(&m1, &ag->sum);
+        else csn_copy(&m1, &nb);
+        if (csn_cmp(&na, num) < 0) csn_copy(&m2, &na);
+        else csn_copy(&m2, num);
+        if (csn_cmp(&m1, &m2) > 0) csn_copy(&ag->sum, &m1);
+        else csn_copy(&ag->sum, &m2);
+        break;
+    case FN_HYPOT:
+        /* the n-arg hypot (work order 2026-12-23): the POWER-OF-TEN
+         * scaled sum of squares - xs = |x| * 10^-k (an EXACT decimal
+         * shift, k = the largest operand exponent so far), sq = xs^2
+         * <= 1 (no overflow ever), acc = sum sq (<= n, no overflow).
+         * NOT a naive SQRT(SUMSQ()) (the squares would overflow for
+         * |x| ~ 1E500) and NOT the value-division scaling (a
+         * non-terminating x/m truncated - 3-4-12 lost the exact 13).
+         * A shift beyond the exponent range underflows to 0: the
+         * honest negligible-contribution rule (1E-500 next to
+         * 1E500).  The final result = sqrt(acc) * 10^k. */
+        csn_copy(&t, num);
+        t.sign = 0;                                /* |x| */
+        if (!csn_is_zero(&t) && t.exp10 > ag->ksc) {
+            /* a bigger exponent: rescale acc EXACTLY (a shift only;
+             * k grows monotonically so the shift never overflows) */
+            err = csn_scale10(&ag->sum, &ag->sum,
+                              2 * (ag->ksc - t.exp10));
+            if (err) return 0;
+            ag->ksc = t.exp10;
+        }
+        err = csn_scale10(&t, &t, -ag->ksc);       /* xs = |x|/10^k */
+        if (err) return 0;                         /* overflow: |x|/10^k */
+                                                   /* > EMAX is the */
+                                                   /* true-result case */
+        err = csn_mul(&q, &t, &t);                 /* xs^2 <= 1 */
+        if (err) return 0;
+        err = csn_add(&ag->sum, &ag->sum, &q);
+        if (err) return 0;
         break;
     case FN_SUMSQ:
     case FN_RMS:
@@ -750,7 +833,9 @@ Val cs_fn_stats(int f, P *ps)
                 f == FN_SUMABS || f == FN_SUMPOS || f == FN_SUMNEG ||
                 f == FN_MAXABS || f == FN_MINABS ||
                 f == FN_VAR || f == FN_VARP ||
-                f == FN_STDEV || f == FN_STDEVP) {
+                f == FN_STDEV || f == FN_STDEVP ||
+                f == FN_GCD || f == FN_LCM || f == FN_HYPOT ||
+                f == FN_FXOR || f == FN_PRODUCT) {
                 CsAgg ag;
                 Csn *mbuf = NULL;
                 int mcap = 16, mcnt = 0, e2;
@@ -761,6 +846,11 @@ Val cs_fn_stats(int f, P *ps)
                 } else {
                     memset(&ag, 0, sizeof(ag));
                     csn_zero(&ag.sum);
+                    /* the multiplicative identities start at 1: a
+                     * no-numeric range gives 1 (the user's PRODUCT
+                     * call - 0 would destroy the whole expression) */
+                    if (f == FN_PRODUCT || f == FN_LCM)
+                        csn_from_int(&ag.sum, 1L);
                     e2 = parse_stream(ps, f, &ag);
                 }
                 if (e2 >= 0) {
@@ -817,7 +907,14 @@ Val cs_fn_stats(int f, P *ps)
                     return v;
                 }
                 if (ag.cnt == 0) {
-                    csn_zero(&v.num);
+                    /* the no-numeric convention: SUM/MAX/MIN/GCD/
+                     * HYPOT/XOR -> 0 (their identities); PRODUCT and
+                     * LCM -> 1 (the multiplicative identity - the
+                     * user's call, 2026-12-23) */
+                    if (f == FN_PRODUCT || f == FN_LCM)
+                        csn_from_int(&v.num, 1L);
+                    else
+                        csn_zero(&v.num);
                     return v;
                 }
                 if (f == FN_FAND || f == FN_FOR) {
@@ -853,6 +950,20 @@ Val cs_fn_stats(int f, P *ps)
                 } else if (f == FN_SUMABS || f == FN_SUMPOS ||
                            f == FN_SUMNEG) {
                     csn_copy(&v.num, &ag.sum);
+                } else if (f == FN_GCD || f == FN_LCM ||
+                           f == FN_PRODUCT || f == FN_FXOR) {
+                    csn_copy(&v.num, &ag.sum);
+                } else if (f == FN_HYPOT) {
+                    if (csn_is_zero(&ag.sum)) {
+                        csn_zero(&v.num);      /* all operands zero */
+                    } else {
+                        int derr;
+                        derr = csn_sqrt(&v.num, &ag.sum);
+                        if (!derr)
+                            derr = csn_scale10(&v.num, &v.num,
+                                               ag.ksc);
+                        if (derr) { val_err(&v, 0); return v; }
+                    }
                 } else if (f == FN_CNT) {
                     csn_from_int(&v.num, ag.cnt);
                 } else if (f == FN_AVG) {

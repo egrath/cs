@@ -3124,6 +3124,97 @@ specified):
   Detail/Block, the fallback is `OpenScreenTags` + `SA_Pens`
   (BARDETAILPEN/BARBLOCKPEN mapping).  The hardware pass decides.
 
+## Aggregation Function Architecture (work order 2026-12-23, branch
+## "variadic" — PERMANENT DEVELOPMENT CONVENTIONS)
+
+**THE MODEL**: every ordinary aggregation function accepts a
+variable-length argument list of arbitrary mixtures — numeric
+literals, negative literals, Booleans, direct cell references,
+ranges, arithmetic expressions, function results, nested function
+calls, dynamically constructed references and ranges (`REF()`,
+`REF(1,1)>REF(3,5)`), `VAL()` accessors, and conditional expressions
+— subject to the function's mathematical domain.  There is no new
+argument-count limit: formula length and the parser depth are the
+only bounds.
+
+**THE STANDING CONVENTIONS** (future agents extend the library
+under these rules):
+
+1. All ordinary aggregation functions support variable-length
+   argument lists unless a mathematical or compatibility requirement
+   explicitly prevents it.
+2. Aggregation functions support arbitrary mixtures of the argument
+   kinds above, subject to function-specific type and domain
+   restrictions.
+3. New aggregation functions REUSE the shared argument evaluation
+   and range traversal infrastructure — `parse_stream` + `agg_item`
+   + `CsAgg` (fn_stats.c) — wherever practical; no per-function
+   parsers or range-walk loops.
+4. Streaming aggregation with O(1) auxiliary memory is preferred
+   whenever mathematically possible; MED/PCT/QUART keep their
+   bounded-buffer designs (documented, not silent truncation).
+5. Individual implementations concentrate on accumulator
+   initialization, the mathematical operation, function-specific
+   validation and result finalization.
+6. Argument expressions are evaluated exactly once, in deterministic
+   left-to-right order (`parse_stream`'s `parse_condexpr` per
+   argument).
+7. Existing side-effect semantics are preserved: a `SET` in a
+   conditional argument is observable by later arguments; SET as a
+   bare operand stays Error 4.
+8. Duplicate and overlapping references are processed for every
+   occurrence (no deduplication, ever).
+9. Numeric constants and shared evaluator dependencies must be
+   initialized independently of previously evaluated formulas (the
+   lazy-at-dispatch rule + the fuzzyinit reset hook in the tests).
+10. New aggregation functions require regression tests covering
+    mixed argument types, dynamic references, nesting, invalid
+    inputs, numeric boundaries and cold-start behaviour.
+11. Functions operating on structurally related ranges (DIST,
+    SUMPRODUCT, CORR, RSQ, INTEG, DIFF, SPLINE, REGR/SLOPE/PROJ/
+    DEPD) may keep specialized argument models when mathematically
+    required.
+
+**THE IMPLEMENTATION (the actual shape)**: the five streaming folds
+— GCD, LCM, HYPOT, XOR (moved from fn_math.c's fixed-arity blocks)
+and the new PRODUCT — run through fn_stats.c's `parse_stream`/
+`agg_item` with NO new accumulator storage: PRODUCT/LCM/GCD/XOR
+reuse `CsAgg.sum` as the running fold; HYPOT reuses `ext` for the
+scale exponent bookkeeping (`CsAgg.ksc`, one int) and `sum` for the
+scaled square sum.  The multiplicative identities start at 1
+(`FN_PRODUCT`/`FN_LCM`: a no-numeric range gives 1 — the user's
+call, 2026-12-23); GCD/HYPOT/XOR's identities are 0.  GCD's
+integer/12-digit validation fires per operand inside `csn_gcd`
+(never suppressed by a converged accumulator); GCD(0,0) stays a
+domain error.  LCM folds through `csn_lcm` (the |a|/g·b rule, the
+12-digit cap per step, a zero operand zeroes the LCM).  HYPOT scales
+by POWERS OF TEN (`ksc` = the largest operand exponent; decimal-
+point shifts are EXACT in BCD) — tame inputs keep every digit
+(HYPOT(3,4,12) = 13 exactly), the squares never overflow (xs ≤ 1),
+the acc ≤ n, and a shift beyond the exponent range underflows to 0
+(the honest negligible-contribution rule); the result is
+`sqrt(acc)·10^ksc` — NOT a naive SQRT(SUMSQ()) and NOT a value-
+division scaling (which truncated non-terminating ratios).  XOR
+folds the binary Zadeh op left to right (0 is the left identity;
+0.5 is ABSORBING — the fold of any number of 0.5s stays 0.5), every
+operand validated in [0,1] with late violations still Error 0.  The
+fuzzy constants are covered by the lazy-at-dispatch initialization
+(the fuzzyinit batch) — XOR as the first function of a session is
+pinned cold.
+
+**THE INTENTIONAL EXCEPTIONS** (documented deviations): PRODUCT/LCM's
+no-numeric → 1 (the family's other functions → 0 — the user's
+call); the in-app help screens stay BYTE-IDENTICAL to the 1982
+original (the extensions are documented here and in README, not in
+;H); SUMPRODUCT/CORR/RSQ/INTEG/DIFF/SPLINE/DIST/REGR-family keep
+their structural argument models (excluded from this work order).
+
+**THE AUDIT RESULT**: the unified model already existed for the SUM
+family (the streaming batches); the violations were exactly the
+four fixed-arity functions.  num.c's `ensure_const`/`ensure_trig_set`
+are self-contained per consumer; the RNG seeds at first use; no
+other cross-file lazy-init dependency exists.
+
 ## THE FUZZY INIT-ORDER REGRESSION (work order, 2026-12-23, branch
 ## "fuzzyinit")
 

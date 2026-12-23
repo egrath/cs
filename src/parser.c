@@ -290,6 +290,7 @@ static int fnid(const char *name)
     if (!strcmp(name, "SEED"))   return FN_SEED;
     if (!strcmp(name, "ORD"))   return FN_ORD;
     if (!strcmp(name, "SUMPRODUCT")) return FN_SUMPRODUCT;
+    if (!strcmp(name, "PRODUCT"))  return FN_PRODUCT;
     return FN_UNKNOWN;
 }
 
@@ -466,12 +467,12 @@ static int fn_math_member(int f)
     switch (f) {
     case FN_CEIL: case FN_FLOOR: case FN_DB: case FN_DBM: case FN_DBW:
     case FN_LIN: case FN_STEP: case FN_CLAMP: case FN_LERP:
-    case FN_UNLERP: case FN_DIST: case FN_FNOT: case FN_FXOR:
+    case FN_UNLERP: case FN_DIST: case FN_FNOT:
     case FN_EVEN: case FN_ODD: case FN_INVFACT: case FN_ISPRIME:
     case FN_RAND: case FN_RANDF: case FN_SEED:
     case FN_MOD: case FN_POWER: case FN_COMBIN: case FN_TRUNC:
-    case FN_PERMUT: case FN_GCD: case FN_LCM: case FN_ROUND:
-    case FN_NCR: case FN_NPR: case FN_HYPOT: case FN_ATAN2:
+    case FN_PERMUT: case FN_ROUND:
+    case FN_NCR: case FN_NPR: case FN_ATAN2:
     case FN_SQRT: case FN_LOG: case FN_LN: case FN_ABS: case FN_EXP:
     case FN_SIN: case FN_COS: case FN_TAN: case FN_ASIN: case FN_ACOS:
     case FN_ATAN: case FN_SIGN: case FN_SGN: case FN_DEGREES:
@@ -493,6 +494,8 @@ static int fn_stats_member(int f)
     case FN_SUMSQ: case FN_RMS:
     case FN_SUMABS: case FN_SUMPOS: case FN_SUMNEG:
     case FN_MAXABS: case FN_MINABS:
+    case FN_GCD: case FN_LCM: case FN_HYPOT: case FN_FXOR:
+    case FN_PRODUCT:
     case FN_VAR: case FN_VARP: case FN_STDEV: case FN_STDEVP:
         return 1;
     }

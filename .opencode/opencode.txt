@@ -3304,3 +3304,36 @@ PREVIOUS BATCH (5 items, verified):
   Amiga cross build clean.
 - THE FUZZYINIT VERDICT (the user, 2026-12-23): works -> merged to
   master and pushed (the eleventh batch through the branch rule).
+- THE VARIADIC AGGREGATION BATCH (work order, 2026-12-23, branch
+  variadic): the unified argument model - every aggregation function
+  takes variadic mixes of literals/exprs/Booleans/refs/ranges/nested
+  calls/REF()/VAL()/conditionals through fn_stats's parse_stream/
+  agg_item (the model ALREADY existed for the SUM family; the
+  violations were the four fixed-arity functions).  GCD/LCM/HYPOT/
+  XOR moved from fn_math's fixed-arity blocks into the streaming
+  engine; PRODUCT is new (FN_PRODUCT, the name table, fn_stats
+  member).  NO new accumulator storage: the folds reuse CsAgg.sum
+  (+ ext/ksc for HYPOT - one int).  THE MULTIPLICATIVE IDENTITIES:
+  PRODUCT and LCM over a no-numeric range give 1 (the USER'S CALL -
+  0 would destroy the expression); GCD/HYPOT/XOR give 0 (their
+  identities); empty parens give the family's Error 6.  HYPOT is
+  the POWER-OF-TEN scaled sum of squares (ksc = the max operand
+  exponent; exact shifts - tame inputs exact, e.g. HYPOT(3,4,12)=13
+  exactly; the value-division scaling truncated non-terminating
+  ratios - 3-4-12 gave 12.9999...); the squares never overflow; the
+  shift-underflow honesty preserved.  XOR folds the binary Zadeh op
+  left to right (0 = the left identity; 0.5 ABSORBING); late
+  [0,1] violations still Error 0; the cold start covered by the
+  dispatch init.  The old fixed-arity Error-3 pins updated to the
+  variadic semantics.  THE BATTERY: +89 pins (1031 -> 1120) incl.
+  the work order's 10.3 equivalence sheet, the argument matrix, the
+  invalid inputs, the stability extremes (HYPOT 3E500/1E-500, the
+  PRODUCT/LCM caps), the order/side-effect pins (SET in a
+  conditional arg observed later; SET-as-operand stays Error 4).
+  VERIFIED: --test 1120; four compilers zero-warning; DOS; the
+  Amiga cross build; both stubs; the ASAN gate (1120); the idle
+  gate MATCH; maxres 2719744 (in range); exe size 418536 vs
+  master's 418520 (+16 bytes).  docs/functions.txt (PRODUCT + the
+  variadic shapes + the model note), README (the unified model
+  chapter + the examples), AGENTS (the permanent Aggregation
+  Function Architecture section with the 11 conventions).
