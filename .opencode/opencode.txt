@@ -3489,3 +3489,8 @@ PREVIOUS BATCH (5 items, verified):
   a pristine worktree.  VERIFIED: --test 1262 (baseline 1254);
   both sanitizer gates clean; the gate failure test all-conditions;
   agg_ref 1670/1670 from the clean checkout.
+- THE PCTHEAD VERDICT (the user, 2026-12-23): merge and push
+  ordered - the seventeenth batch through the branch rule.  --test
+  1262; agg_ref 1670/1670 (1458 + 180 closely spaced + 32
+  boundary); both sanitizer gates clean; the verifier verified
+  from a clean checkout.

@@ -640,6 +640,14 @@ ok   H PCT tiny 0.75          = +6.5000000000000E-999
 ok   H PCT tiny same sign     = +2.0000000000000E-999
 ok   H PCT tiny both zero     = 0
 ok   H PCT tiny one zero      = +2.5000000000000E-999
+ok   I PCT close pair         = +1.0005000000000E-999
+ok   I QUART close pair       = +1.0005000000000E-999
+ok   I PCT close 0.101        = +1.0050000000000E-999
+ok   I PCT tiny f             = +1.0004000000000E-999
+ok   I PCT tiny f neg         = -1.9993000000000E-999
+ok   I QUART close E-997      = +1.0005000000000E-997
+ok   I PCT close neg pair     = -3.0005000000000E-999
+ok   I PCT close reversed     = +1.0005000000000E-999
 ok   F PRODUCT 40x1E998       -> Error -1
 ok   F PRODUCT 40x1E-999      = 0
 ok   F PRODUCT 40+40 fwd      = +1.0000000000000E+1

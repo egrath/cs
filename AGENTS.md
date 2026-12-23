@@ -3383,6 +3383,9 @@ THE PCTFIX VERDICT: the final percentile correction and the
 sanitizer diagnostics, merged to master on the user's OK, 2026-12-23
 — the sixteenth batch through the branch rule; the aggregation
 stabilization phase is FINISHED.)
+(THE PCTHEAD VERDICT: the scaling headroom and the verifier
+portability, merged to master on the user's OK, 2026-12-23 — the
+seventeenth batch through the branch rule.)
 
 **THE INTENTIONAL EXCEPTIONS** (documented deviations): PRODUCT/LCM's
 no-numeric -> 1 (the family's other functions -> 0 — the user's
