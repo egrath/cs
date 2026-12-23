@@ -1672,6 +1672,55 @@ void cs_run_tests(void)
         cs_clear_all();          /* no sheet state leaks downstream */
         printf("ok   the unified aggregation battery\n");
 
+
+        /* ===== THE FINAL AGGREGATION BATCH (the extreme-exponent
+         * corrections; each pin reproduced its defect before the fix)
+         * ===== */
+        ckc("F PRODUCT smallest single", "PRODUCT(0.1E-999)", "+1.0000000000000E-999");
+        ckc("F PRODUCT smallest neg", "PRODUCT(-0.1E-999)", "-1.0000000000000E-999");
+        ckc("F PRODUCT 0.9 small", "PRODUCT(0.9E-999)", "+9.0000000000000E-999");
+        ckc("F PRODUCT small+big", "PRODUCT(0.1E-999,1E998)", "+1.0000000000000E-1");
+        ckc("F PRODUCT big+small", "PRODUCT(1E998,0.1E-999)", "+1.0000000000000E-1");
+        ckc("F PRODUCT 0.9+big", "PRODUCT(0.9E-999,1E998)", "+9.0000000000000E-1");
+        ckc("F PRODUCT -0.9+big", "PRODUCT(-0.9E-999,1E998)", "-9.0000000000000E-1");
+        ckc("F PRODUCT three factors", "PRODUCT(0.1E-999,1E998,100)", "+1.0000000000000E+1");
+        ckc("F PRODUCT rev order", "PRODUCT(100,1E998,0.1E-999)", "+1.0000000000000E+1");
+        ckc("F PRODUCT divide expr", "PRODUCT(1E-999/10,1E998)", "+1.0000000000000E-1");
+        ckc("F PRODUCT 1E-600 trio", "PRODUCT(1E-600,1E-600,1E600)", "+1.0000000000000E-599");
+        ckc("F PRODUCT 1E600 trio", "PRODUCT(1E600,1E600,1E-600)", "+1.0000000000000E+601");
+        ckc("F PRODUCT zero late", "PRODUCT(1E500,1E500,0)", "0");
+        ckc("F PRODUCT zero first", "PRODUCT(0,1E500,1E500)", "0");
+        cke("F PRODUCT true overflow", "PRODUCT(1E500,1E500)", -1);
+        {
+            /* the 40-cell cumulative-exponent tests (the 16-bit-int
+             * narrowing class): 40 x 998 = 39,920 banked - a 16-bit
+             * int would wrap */
+            int w;
+            Csn vv;
+            cs_clear_all();
+            csn_parse("1E998", &vv);
+            for (w = 0; w < 40; w++)
+                cs_set_num(tcell(0, w), "1E998", &vv, 0, NULL);
+            cke("F PRODUCT 40x1E998", "PRODUCT(A1>A40)", -1);
+            csn_parse("1E-999", &vv);
+            for (w = 0; w < 40; w++)
+                cs_set_num(tcell(0, w), "1E-999", &vv, 0, NULL);
+            ckc("F PRODUCT 40x1E-999", "PRODUCT(A1>A40)", "0");
+            /* the compensating pair, both orders */
+            cs_clear_all();
+            csn_parse("1E998", &vv);
+            for (w = 0; w < 40; w++)
+                cs_set_num(tcell(0, w), "1E998", &vv, 0, NULL);
+            csn_parse("1E-998", &vv);
+            for (w = 0; w < 40; w++)
+                cs_set_num(tcell(1, w), "1E-998", &vv, 0, NULL);
+            ckc("F PRODUCT 40+40 fwd", "PRODUCT(A1>A40,B1>B40)", "+1.0000000000000E+1");
+            ckc("F PRODUCT 40+40 rev", "PRODUCT(B1>B40,A1>A40)", "+1.0000000000000E+1");
+            csn_parse("0", &vv);
+            cs_set_num(tcell(2, 0), "0", &vv, 0, NULL);   /* C1 = 0 */
+            ckc("F PRODUCT zero after extremes", "PRODUCT(A1>A40,B1>B40,C1)", "0");
+            cs_clear_all();
+        }
         /* the statistics over a SEEDED range (engineering batch B):
          * A1..A5 = 1..5 */
         cs_clear_all();

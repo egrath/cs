@@ -164,24 +164,35 @@ static int agg_hypot(CsAgg *ag, const Csn *num)
 
 static int agg_product(CsAgg *ag, const Csn *num)
 {
-    int err;
-    /* the STABLE streaming product (stabilized 2026-12-23): the
-     * accumulator is pre-scaled to its own mantissa (exp10 ~0, an
-     * EXACT shift) before every multiply and the exponent banks in
-     * u.pexp - the true running product is acc * 10^pexp at all
-     * times, so intermediate overflow/underflow never destroys a
-     * representable result.  The identity 1 start makes a
+    Csn factor;
+    int err, ae, fe;
+    /* the STABLE streaming product (stabilized 2026-12-23; the FINAL
+     * correction 2026-12-23): BOTH multiplication operands are
+     * normalized to their own mantissas (exact decimal shifts) and
+     * BOTH exponents bank in u.pexp - the old code pre-scaled only
+     * the accumulator, so an operand at the LOWER exponent boundary
+     * (0.1E-999: the smallest representable value is 0.1*10^-999)
+     * pulled the product below -999 inside csn_mul and the lost
+     * mantissa could never be recovered.  With both operands in
+     * [0.1, 1) the product stays in [0.01, 1) - no intermediate
+     * exponent event at all.  The true running product is
+     * acc * 10^pexp at all times.  The identity 1 start makes a
      * no-numeric range give 1 (the user's call).  A zero factor
      * zeroes the accumulator and LATER operands keep evaluating. */
     if (csn_is_zero(num)) { csn_zero(&ag->sum); return -1; }
     if (!csn_is_zero(&ag->sum)) {
-        int oe = ag->sum.exp10;
-        err = csn_scale10(&ag->sum, &ag->sum, -oe);
+        csn_copy(&factor, num);        /* never in place: num may be a
+                                        * cell's own numeric storage */
+        ae = ag->sum.exp10;
+        fe = factor.exp10;
+        err = csn_scale10(&ag->sum, &ag->sum, -ae);
         if (err) return 0;
-        ag->u.pexp += (long) oe;
+        err = csn_scale10(&factor, &factor, -fe);
+        if (err) return 0;
+        ag->u.pexp += (long) ae + (long) fe;
+        err = csn_mul(&ag->sum, &ag->sum, &factor);
+        if (err) return 0;
     }
-    err = csn_mul(&ag->sum, &ag->sum, num);
-    if (err) return 0;
     return -1;
 }
 
@@ -1078,17 +1089,29 @@ Val cs_fn_stats(int f, P *ps)
                 } else if (f == FN_LCM || f == FN_FXOR) {
                     csn_copy(&v.num, &ag.sum);
                 } else if (f == FN_PRODUCT) {
-                    /* the banked exponent applies HERE: the true
-                     * result = acc * 10^pexp - the engine's own
-                     * conventions handle the extremes (an exponent
-                     * beyond +999 is the true overflow -> Error 0;
-                     * beyond -999 the honest underflow -> 0) */
+                    /* the banked exponent applies HERE, in LONG
+                     * arithmetic, validated BEFORE any narrowing (the
+                     * final batch, 2026-12-23: the old (int) cast
+                     * wrapped on a 16-bit-int platform - 40 cells x
+                     * 998 = 39,920 already exceeds 32767).  The
+                     * engine's own conventions: beyond +999 is the
+                     * true overflow -> Error 0; beyond -999 the
+                     * honest underflow -> 0. */
                     if (csn_is_zero(&ag.sum)) {
                         csn_zero(&v.num);      /* a zero factor */
                     } else {
-                        int derr = csn_scale10(&v.num, &ag.sum,
-                                               (int) ag.u.pexp);
-                        if (derr) { val_err(&v, 0); return v; }
+                        long fexp = ag.u.pexp + (long) ag.sum.exp10;
+                        if (fexp > (long) CSN_EMAX) {
+                            val_err(&v, 0);
+                            free(mbuf);
+                            return v;
+                        }
+                        if (fexp < -(long) CSN_EMAX) {
+                            csn_zero(&v.num);
+                        } else {
+                            csn_copy(&v.num, &ag.sum);
+                            v.num.exp10 = (int) fexp;   /* validated */
+                        }
                     }
                 } else if (f == FN_HYPOT) {
                     if (csn_is_zero(&ag.sum)) {
