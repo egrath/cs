@@ -401,12 +401,20 @@ int cs_parse_coord(const char *s, int *col, int *row)
         s++;
     }
     if (col_letter(s[0]) >= 0) return 0;   /* three or more letters */
-    /* the ROW accumulator cannot wrap (the user's report, 2026-11-16):
-     * no row above 255 is ever legal, so more than 3 digits is an
-     * outright rejection - a 13-digit row wrapped the int into a
-     * potentially valid-looking coordinate */
-    while (*s >= '0' && *s <= '9') { r = r * 10 + (*s - '0'); s++; n++; }
-    if (!n || n > 3 || *s) return 0;
+    /* the ROW accumulator cannot wrap (the user's report, 2026-11-16;
+     * UBSan-confirmed 2026-12-23: the OLD code accumulated ALL digits
+     * and checked the count after - a 99999999999 row overflowed the
+     * int mid-multiply, undefined behaviour the regression suite
+     * itself triggered).  No row above 255 is ever legal: reject at
+     * the FOURTH digit BEFORE the multiply (the stabilization work
+     * order's sketch). */
+    while (*s >= '0' && *s <= '9') {
+        if (n >= 3) return 0;
+        r = r * 10 + (*s - '0');
+        s++;
+        n++;
+    }
+    if (!n || *s) return 0;
     if (r < 1 || r > CS_MAXROW || c < 0 || c >= CS_MAXCOL) return 0;
     *col = c; *row = r - 1;
     return 1;

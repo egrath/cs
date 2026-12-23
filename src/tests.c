@@ -1798,6 +1798,26 @@ void cs_run_tests(void)
             cke("C PCT 513 data", "PCT(A1>E128,0.5)", -1);
             cke("C QUART 513 data", "QUART(A1>E128,2)", -1);
             cke("C MED 513 data", "MED(A1>E128)", -1);
+        /* the delete-dialog side parser (the D-batch audit find): the
+         * digit cap rejects before anything accumulates or copies */
+        {
+            int cc, rr;
+            if (cs_del_side_parse("999999999999", 1, &cc, &rr))
+                { printf("FAIL del side 12 digits\n"); fails++; }
+            else printf("ok   del side 12 digits rejected\n");
+            if (cs_del_side_parse("C999999999999", 1, &cc, &rr))
+                { printf("FAIL del side long coord\n"); fails++; }
+            else printf("ok   del side long coordinate rejected\n");
+            if (!cs_del_side_parse("5", 1, &cc, &rr) || rr != 4)
+                { printf("FAIL del side row 5\n"); fails++; }
+            else printf("ok   del side bare row 5\n");
+            if (!cs_del_side_parse("C3", 1, &cc, &rr) || rr != 2)
+                { printf("FAIL del side C3\n"); fails++; }
+            else printf("ok   del side coordinate C3\n");
+            if (cs_del_side_parse("5", 0, &cc, &rr))
+                { printf("FAIL del side row for cols\n"); fails++; }
+            else printf("ok   del side bare row refused for columns\n");
+        }
             cs_clear_all();
             /* restore the state the following pins expect */
             setv(0, 0, "1"); setv(0, 1, "2"); setv(0, 2, "3");

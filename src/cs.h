@@ -155,6 +155,10 @@ extern char cs_cmdfile[CS_PATHMAX]; /* .CSD name given on the command line */
 void   cs_stay_visible(void);   /* re-anchor window around the cursor */
 void   cs_move_cursor(int dc, int dr);     /* exported cursor step */
 int    cs_term_size_check(char *msg, int msgn);
+int    cs_del_side_parse(const char *s, int want, int *col, int *row);
+                                       /* one side of a delete-range
+                                        * answer (exported for the
+                                        * --test overflow pins) */
                                        /* 1 = the terminal is at least
                                         * 80x24; 0 = too small with the
                                         * message composed */

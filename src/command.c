@@ -747,13 +747,24 @@ void cs_clear_range(int c1, int r1, int c2, int r2)
  * (columns): a column letter ("B") or a coordinate ("B7" - the column
  * is taken).  The non-wanted part is ignored.  Returns 1 on success
  * with the col/row pointers set (the non-wanted one is -1). */
-static int parse_del_side(const char *s, int want, int *col, int *row)
+int cs_del_side_parse(const char *s, int want, int *col, int *row)
 {
     int l = 0, d = 0, i;
     const char *p = s;
     if (!s || !*s) return 0;
     while (((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) && l < 3) { p++; l++; }
-    while (*p >= '0' && *p <= '9') { p++; d++; }
+    /* the digit count caps at 3 BEFORE anything accumulates (the
+     * stabilization batch, 2026-12-23): the bare-number path
+     * multiplied unbounded digits into an int (the cs_parse_coord
+     * overflow class) and the coordinate path copied unbounded
+     * digits into word[8] - a stack write past the buffer.  No row
+     * above 255 is legal, so more than 3 digits is an outright
+     * rejection - the same rule cs_parse_coord applies. */
+    while (*p >= '0' && *p <= '9') {
+        if (d >= 3) return 0;
+        p++;
+        d++;
+    }
     if (*p) return 0;                      /* trailing junk */
     if (l == 0) {                          /* a bare number: a row */
         int r = 0;
@@ -816,7 +827,7 @@ static int parse_del_range(const char *s, int want, int *a1, int *a2)
     if (!s || !*s) return 0;
     gt = strchr(s, '>');
     if (!gt) {
-        if (!parse_del_side(s, want, &c, &r)) return 0;
+        if (!cs_del_side_parse(s, want, &c, &r)) return 0;
         *a1 = *a2 = want ? r : c;
         return 1;
     }
@@ -826,9 +837,9 @@ static int parse_del_range(const char *s, int want, int *a1, int *a2)
         if (ln <= 0 || ln >= (int) sizeof(left)) return 0;
         memcpy(left, s, (size_t) ln);
         left[ln] = '\0';
-        if (!parse_del_side(left, want, &c, &r)) return 0;
+        if (!cs_del_side_parse(left, want, &c, &r)) return 0;
         v1 = want ? r : c;
-        if (!parse_del_side(gt + 1, want, &c, &r)) return 0;
+        if (!cs_del_side_parse(gt + 1, want, &c, &r)) return 0;
         v2 = want ? r : c;
     }
     if (v1 <= v2) { *a1 = v1; *a2 = v2; }
