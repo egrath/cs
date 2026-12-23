@@ -589,6 +589,49 @@ ok   PCT VAL out of range     -> Error -1
 ok   QUART rects+q            = +7.0000000000000E+1
 ok   QUART REF q too big      -> Error -1
 ok   the unified aggregation battery
+ok   F PRODUCT smallest single = +1.0000000000000E-999
+ok   F PRODUCT smallest neg   = -1.0000000000000E-999
+ok   F PRODUCT 0.9 small      = +9.0000000000000E-999
+ok   F PRODUCT small+big      = +1.0000000000000E-1
+ok   F PRODUCT big+small      = +1.0000000000000E-1
+ok   F PRODUCT 0.9+big        = +9.0000000000000E-1
+ok   F PRODUCT -0.9+big       = -9.0000000000000E-1
+ok   F PRODUCT three factors  = +1.0000000000000E+1
+ok   F PRODUCT rev order      = +1.0000000000000E+1
+ok   F PRODUCT divide expr    = +1.0000000000000E-1
+ok   F PRODUCT 1E-600 trio    = +1.0000000000000E-599
+ok   F PRODUCT 1E600 trio     = +1.0000000000000E+601
+ok   F PRODUCT zero late      = 0
+ok   F PRODUCT zero first     = 0
+ok   F PRODUCT true overflow  -> Error -1
+ok   G PCT empty range        -> Error -1
+ok   G QUART empty range      -> Error -1
+ok   G PCT two empty ranges   -> Error -1
+ok   G QUART two empty ranges -> Error -1
+ok   G PCT trailing range     -> Error 6
+ok   G QUART trailing range   -> Error 6
+ok   G PCT trailing single-cell -> Error 6
+ok   G PCT missing data arg   -> Error 3
+ok   G QUART missing data arg -> Error 3
+ok   G PCT lit+lit+p          = +1.5000000000000E+2
+ok   G QUART lit+lit+q        = +1.5000000000000E+2
+ok   G PCT mid zero           = 0
+ok   G PCT 0.25               = -4.5000000000000E+999
+ok   G PCT 0.75               = +4.5000000000000E+999
+ok   G PCT endpoint 0         = -9.0000000000000E+999
+ok   G PCT endpoint 1         = +9.0000000000000E+999
+ok   G PCT reversed           = 0
+ok   G QUART q0               = -9.0000000000000E+999
+ok   G QUART q1               = -4.5000000000000E+999
+ok   G QUART q2               = 0
+ok   G QUART q3               = +4.5000000000000E+999
+ok   G QUART q4               = +9.0000000000000E+999
+ok   G QUART fractional       -> Error -1
+ok   F PRODUCT 40x1E998       -> Error -1
+ok   F PRODUCT 40x1E-999      = 0
+ok   F PRODUCT 40+40 fwd      = +1.0000000000000E+1
+ok   F PRODUCT 40+40 rev      = +1.0000000000000E+1
+ok   F PRODUCT zero after extremes = 0
 ok   SUMABS mixed             = +2.4000000000000E+2
 ok   SUMPOS mixed             = +1.5000000000000E+2
 ok   SUMNEG mags              = +9.0000000000000E+1
@@ -693,7 +736,7 @@ ok   PCT 1234 0.5             = +2.5000000000000E+1
 ok   PCT 1234 0.25            = +1.7500000000000E+1
 ok   PCT 1234 0.75            = +3.2500000000000E+1
 ok   PCT single               = +5.0000000000000E+1
-ok   PCT empty data           -> Error 3
+ok   PCT empty data           -> Error -1
 ok   VAR error cell           -> Error -1
 ok   PCT error cell           -> Error -1
 ok   RMS huge                 -> Error -1
