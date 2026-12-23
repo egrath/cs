@@ -3471,3 +3471,21 @@ PREVIOUS BATCH (5 items, verified):
   tests/gate_failure_test.sh (12 conditions); tests/agg_ref.py
   (1458 automatic comparisons, 0 failed); agg_item 352 /
   cs_fn_stats 1328; the exe 435336; maxres 2834432 (in range).
+- THE PCTHEAD BATCH (work order, 2026-12-23, branch pcthead): the
+  interpolation's scaling HEADROOM + the verifier portability.
+  (1) the -997 window was too shallow: closely spaced operands
+  (b-a orders below the operands) and near-0/1 fractions
+  underflowed their small terms (8 failing pins reproduced) - the
+  fix: ANY negative exponent triggers the scaling and the SMALLER
+  operand rises to exp10 ~0 (the MAXIMUM headroom; the larger
+  capped by CSN_EMAX - mx; an empty window honest) - the
+  thresholds derive from CSN_EMAX alone, no -997/996 constants;
+  |kk| <= 999 is 16-bit safe.  (2) tests/agg_ref.py's hardcoded
+  /tmp/dl/emptystub.c dependency is gone - the stub is generated
+  in the script's temp dir; CC honored; the cleanup + the visible
+  diagnostics; the extended 180-case closely spaced matrix + the
+  32-case boundary group (separate counts) - the total 1670
+  comparisons, 0 failed; the CLEAN-CHECKOUT verification passed in
+  a pristine worktree.  VERIFIED: --test 1262 (baseline 1254);
+  both sanitizer gates clean; the gate failure test all-conditions;
+  agg_ref 1670/1670 from the clean checkout.
