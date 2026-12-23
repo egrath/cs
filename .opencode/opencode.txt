@@ -3337,3 +3337,5 @@ PREVIOUS BATCH (5 items, verified):
   variadic shapes + the model note), README (the unified model
   chapter + the examples), AGENTS (the permanent Aggregation
   Function Architecture section with the 11 conventions).
+- THE VARIADIC VERDICT (the user, 2026-12-23): looks good -> merged
+  to master and pushed (the twelfth batch through the branch rule).

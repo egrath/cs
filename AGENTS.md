@@ -3214,6 +3214,9 @@ family (the streaming batches); the violations were exactly the
 four fixed-arity functions.  num.c's `ensure_const`/`ensure_trig_set`
 are self-contained per consumer; the RNG seeds at first use; no
 other cross-file lazy-init dependency exists.
+**THE USER'S VERDICT (2026-12-23)**: looks good — `variadic` merged
+to master and pushed on the user's OK (the twelfth batch through
+the branch rule).
 
 ## THE FUZZY INIT-ORDER REGRESSION (work order, 2026-12-23, branch
 ## "fuzzyinit")
