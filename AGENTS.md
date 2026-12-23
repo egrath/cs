@@ -3236,10 +3236,18 @@ under these rules):
    values -> the ESTABLISHED Error 0 (a rank of nothing is
    undefined — the stabfix batch's Error 3 for this case was
    wrong and reverted by the final batch); no data argument at
-   all -> Error 3; the interpolation is SIGN-AWARE: opposite
-   signs take the weighted (1-f)*a + f*b form (the (b-a)
-   intermediate overflows near the exponent ceiling), same signs
-   keep the established a + f*(b-a).
+   all -> Error 3; the interpolation runs in a SCALED DOMAIN when
+   either neighbor sits at the lower exponent boundary: both
+   neighbors are COPIED and scaled UP by a common power of ten
+   (the smaller rises to exp10 -997, the larger capped below the
+   overflow ceiling; an empty window leaves the tiny term's
+   underflow honest), the sign-aware forms run on the copies
+   (same signs: the established a + f*(b-a); opposite signs: the
+   weighted (1-f)*a + f*b), and the result scales back down
+   exactly — the weighted form alone underflowed its small terms
+   at the boundary (PCT(-0.1E-999,0.5E-999,0.5) biased to
+   0.25E-999); verified by the automatic 1458-case matrix
+   (tests/agg_ref.py).
 7. Commutative aggregation functions carry permutation tests where
    mathematically appropriate.
 8. New numeric implementations are verified against an independent
@@ -3276,10 +3284,22 @@ under these rules):
 17. Sanitizer gates work from a clean checkout and expose
     actionable compiler and runtime diagnostics (the buildno
     header without a counter bump; compile logs shown on
-    failure).
-    (THE AGGFINAL VERDICT: the user's OK, 2026-12-23 — merged to
-    master and pushed, the fifteenth batch through the branch
-    rule; the aggregation stabilization phase is FINISHED.)
+    failure).  Scripts using set -e handle every guarded
+    invocation explicitly (compile/link/run) - a failing command
+    under set -e aborts before a later diagnostic block runs;
+    the gates' own failure modes are tested
+    (tests/gate_failure_test.sh: 12 controlled conditions, both
+    gates).
+18. Replacing an arithmetic expression to avoid intermediate
+    overflow must also investigate intermediate UNDERFLOW
+    (the weighted interpolation fixed the overflow and introduced
+    the underflow).
+19. Numerically equivalent expressions are not necessarily
+    equivalent under finite-precision arithmetic.
+20. Boundary testing covers BOTH exponent limits.
+21. Independent numeric verification compares the actual
+    evaluator output automatically against the reference
+    wherever practical (tests/agg_ref.py's generated harness).
 
 **THE IMPLEMENTATION (the verified shape)**: the streaming folds —
 GCD, LCM, HYPOT, XOR and PRODUCT — run through `parse_stream`/
@@ -3338,6 +3358,13 @@ AND SEMANTICS:
   underflow the honest 0.  A zero factor zeroes the accumulator and
   later operands keep evaluating and validating
   (PRODUCT(0,"invalid")=Error 6).  A no-numeric range gives 1.
+
+(THE AGGFINAL VERDICT: the user's OK, 2026-12-23 — merged to
+master and pushed, the fifteenth batch through the branch rule.
+THE PCTFIX VERDICT: the final percentile correction and the
+sanitizer diagnostics, merged to master on the user's OK, 2026-12-23
+— the sixteenth batch through the branch rule; the aggregation
+stabilization phase is FINISHED.)
 
 **THE INTENTIONAL EXCEPTIONS** (documented deviations): PRODUCT/LCM's
 no-numeric -> 1 (the family's other functions -> 0 — the user's

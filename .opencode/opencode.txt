@@ -3463,3 +3463,11 @@ PREVIOUS BATCH (5 items, verified):
   the matrix's value/expression agreement and the 0.d spelling
   were the fixture traps.  VERIFIED: --test 1254 (baseline 1241);
   both sanitizer gates clean; the gate failure test all-conditions.
+- THE PCTFIX VERDICT + THE PHASE COMPLETION (2026-12-23): the
+  final percentile correction and the sanitizer diagnostics
+  verified; merged to master on the user's OK (the sixteenth batch
+  through the branch rule).  THE AGGREGATION STABILIZATION PHASE
+  IS COMPLETE: --test 1254; both sanitizer gates clean;
+  tests/gate_failure_test.sh (12 conditions); tests/agg_ref.py
+  (1458 automatic comparisons, 0 failed); agg_item 352 /
+  cs_fn_stats 1328; the exe 435336; maxres 2834432 (in range).

@@ -797,9 +797,13 @@ for `PRODUCT` and `LCM` (the multiplicative identity — the user's
 call: a 0 would destroy the whole expression).  `PCT`/`QUART` with
 supplied data but no numeric values give **Error 0** (a rank of
 nothing is undefined; a missing data *argument* is Error 3), and
-their interpolation is **sign-aware**: between opposite-sign
+their interpolation is **numerically stable**: between opposite-sign
 extremes the weighted `(1-f)*a + f*b` form keeps every intermediate
-within the operand magnitudes (`PCT(-9E998,9E998,0.5)` = 0).
+within the operand magnitudes (`PCT(-9E998,9E998,0.5)` = 0), and
+near the smallest representable magnitudes both neighbors are
+scaled up by a common power of ten first (the small terms
+otherwise underflow) — verified by an automatic 1458-case
+independent comparison.
 
 The newly variadic functions (the effective limits, verified by the
 stabilization batch):
