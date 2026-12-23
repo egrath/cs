@@ -154,6 +154,10 @@ extern char fname[CS_PATHMAX];  /* current file name (no extension) */
 extern char cs_cmdfile[CS_PATHMAX]; /* .CSD name given on the command line */
 void   cs_stay_visible(void);   /* re-anchor window around the cursor */
 void   cs_move_cursor(int dc, int dr);     /* exported cursor step */
+int    cs_term_size_check(char *msg, int msgn);
+                                       /* 1 = the terminal is at least
+                                        * 80x24; 0 = too small with the
+                                        * message composed */
 void   cs_delete_rows(int r1, int r2);   /* shift cells+refs+formats */
 void   cs_delete_columns(int c1, int c2);
 void   cs_clear_range(int c1, int r1, int c2, int r2);  /* ;D F clear */

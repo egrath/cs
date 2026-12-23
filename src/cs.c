@@ -604,6 +604,24 @@ void run_session(void)
     }
 }
 
+/* THE MINIMUM TERMINAL SIZE (user request, 2026-12-23): CalcStar's
+ * screen layout is the manual's 80x24 - a smaller terminal cannot
+ * show it.  Checked once at startup, before the first paint.  1 = ok;
+ * 0 = too small with the message composed (the caller restores the
+ * terminal and prints it). */
+int cs_term_size_check(char *msg, int msgn)
+{
+    if (CS_COLS >= 80 && CS_LINES >= 24) return 1;
+    if (msg && msgn > 0) {
+        const char *m = "Terminal must be at least 80x24 to run CalcStar";
+        int n = (int) strlen(m);
+        if (n > msgn - 1) n = msgn - 1;
+        memcpy(msg, m, (size_t) n);
+        msg[n] = '\0';
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -661,6 +679,14 @@ int main(int argc, char **argv)
         }
     }
     cs_io_init();
+    {
+        char m[80];
+        if (!cs_term_size_check(m, (int) sizeof(m))) {
+            cs_io_done();               /* restore the terminal first */
+            fprintf(stderr, "%s\n", m);
+            return 1;
+        }
+    }
     run_session();
     cs_io_done();
     return 0;

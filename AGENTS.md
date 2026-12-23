@@ -3124,6 +3124,28 @@ specified):
   Detail/Block, the fallback is `OpenScreenTags` + `SA_Pens`
   (BARDETAILPEN/BARBLOCKPEN mapping).  The hardware pass decides.
 
+## THE MINIMUM TERMINAL SIZE (user request, 2026-12-23, branch
+## "minsize")
+
+At startup — after `cs_io_init` knows the terminal, before the first
+paint — CalcStar requires **at least 80x24** (the manual's screen).
+A smaller terminal is refused: the terminal is restored
+(`cs_io_done`) and the message
+
+    Terminal must be at least 80x24 to run CalcStar
+
+is printed to **stderr** with exit status 1.  THE SHAPE:
+`cs_term_size_check(char *msg, int msgn)` (cs.c, exported) — 1 = ok;
+0 = too small with the message composed — checked once at startup
+in `main` between `cs_io_init()` and `run_session()`; a mid-session
+resize below 80x24 is NOT covered (the request is the startup gate).
+The headless `--test` never reaches the gate (no terminal; the
+statics are 80/24) and pins the predicate plus the message VERBATIM
+(the size globals set and restored around the pins).  PTY-VERIFIED:
+40x10/79x40/100x23 refuse with the exact message; 80x24 and 200x50
+start normally.  All backends inherit the gate through the core's
+CS_COLS/CS_LINES.
+
 ## Aggregation Function Architecture (work order 2026-12-23, branch
 ## "variadic" — PERMANENT DEVELOPMENT CONVENTIONS)
 

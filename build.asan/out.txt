@@ -25,6 +25,10 @@ ok   order SUMPOS after NOT   = +3.0000000000000E+1
 ok   the fuzzy initialization-order probes
 ok   pool math: 16 chunks of 250 slots
 ok   a chunk is 27 KiB
+ok   size 79x24 refuses with the exact message
+ok   size 80x23 refuses
+ok   size 80x24 is accepted
+ok   a larger terminal is accepted
 ok   140%E4                   = +2.8000000000000E-1
 ok   120%18.53333             = +2.2239996000000E+2
 ok   SUM(L4>L11)              = +2.2470400000000E+4

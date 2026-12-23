@@ -1442,6 +1442,9 @@ locals, which catches the bugs that silent allocators hide.
 division-by-zero `?n?`, display truncation, file round-trip) and exits with a
 nonzero status on any failure. An interactive session needs a real terminal;
 launch it under a tty (or drive it with a pty driver such as `expect`).
+The terminal must be **at least 80x24** (the manual's screen): a smaller
+terminal is refused at startup with `Terminal must be at least 80x24 to
+run CalcStar` on stderr, exit status 1.
 If the file given on the command line does not exist, the usual
 `read error NAME.csd not found` message appears on the status row (the
 read side of the manual's `write error <file> not found` — a write error

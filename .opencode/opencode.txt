@@ -3339,3 +3339,21 @@ PREVIOUS BATCH (5 items, verified):
   Function Architecture section with the 11 conventions).
 - THE VARIADIC VERDICT (the user, 2026-12-23): looks good -> merged
   to master and pushed (the twelfth batch through the branch rule).
+- THE MINSIZE BATCH (user request, 2026-12-23, branch minsize): the
+  startup terminal-size gate - after cs_io_init, before the first
+  paint, CS_COLS/CS_LINES must be >= 80x24 (the manual's screen);
+  otherwise cs_io_done() restores the terminal and
+  "Terminal must be at least 80x24 to run CalcStar" prints to
+  STDERR with exit 1.  cs_term_size_check(msg,msgn) (cs.c,
+  exported) = the pinnable predicate + the exact message; main
+  gates between cs_io_init and run_session; a mid-session resize
+  below 80x24 is NOT covered (the request is the startup gate);
+  headless --test never reaches the gate and pins the predicate +
+  the verbatim message (the size globals set/restored around the
+  pins).  PTY-VERIFIED: 40x10/79x40/100x23 refuse with the exact
+  message; 80x24/200x50 start normally.  PTY GOTCHA: the probe's
+  interactive cases hang unless the child is SIGKILLed after the
+  first paint (the quit needs the full ;q flow - a bare q is a text
+  entry); the refusal case exits by itself.  VERIFIED: --test 1124
+  ok; all four compilers + the Amiga cross build zero-warning; both
+  stubs; the ASAN gate; the idle gate MATCH; maxres in range.

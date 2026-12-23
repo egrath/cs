@@ -307,6 +307,33 @@ void cs_run_tests(void)
     printf("ok   the fuzzy initialization-order probes\n");
 
     port_guards();
+    /* THE MINIMUM TERMINAL SIZE (user request, 2026-12-23): the gate
+     * is 80x24 (the manual's screen).  The headless pins set the
+     * size globals directly and restore them; the message is
+     * pinned verbatim. */
+    {
+        char m[80];
+        int oc = CS_COLS, ol = CS_LINES, r;
+        CS_COLS = 79; CS_LINES = 24;
+        r = cs_term_size_check(m, (int) sizeof(m));
+        if (r != 0 || strcmp(m,
+                "Terminal must be at least 80x24 to run CalcStar"))
+            { printf("FAIL size 79x24 (r=%d msg='%s')\n", r, m); fails++; }
+        else printf("ok   size 79x24 refuses with the exact message\n");
+        CS_COLS = 80; CS_LINES = 23;
+        if (cs_term_size_check(m, (int) sizeof(m)) != 0)
+            { printf("FAIL size 80x23 refused\n"); fails++; }
+        else printf("ok   size 80x23 refuses\n");
+        CS_COLS = 80; CS_LINES = 24;
+        if (cs_term_size_check(m, (int) sizeof(m)) != 1)
+            { printf("FAIL size 80x24 accepted\n"); fails++; }
+        else printf("ok   size 80x24 is accepted\n");
+        CS_COLS = 200; CS_LINES = 50;
+        if (cs_term_size_check(m, (int) sizeof(m)) != 1)
+            { printf("FAIL size 200x50 accepted\n"); fails++; }
+        else printf("ok   a larger terminal is accepted\n");
+        CS_COLS = oc; CS_LINES = ol;
+    }
     cs_clear_all();
     cs_reg_reset();
     /* manual example: 140%E4 with E4 = .02  ->  .028 */
