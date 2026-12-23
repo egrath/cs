@@ -868,13 +868,37 @@ Val cs_fn_stats(int f, P *ps)
                             int kk = 0, mn, mx;
                             csn_copy(&wa, &mbuf[loi]);
                             csn_copy(&wb, &mbuf[loi + 1]);
-                            if (wa.exp10 < -997 || wb.exp10 < -997) {
+                            /* THE SCALE (the portability batch,
+                             * 2026-12-23): the old -997 window gave
+                             * only ~2 orders of headroom - closely
+                             * spaced operands (b-a several orders
+                             * below the operands) and fractions near
+                             * 0/1 still underflowed their small
+                             * terms.  The MAXIMUM-HEADROOM rule: any
+                             * negative exponent triggers the scaling
+                             * and the SMALLER operand rises to
+                             * exp10 ~= 0 - the full CSN_EMAX range
+                             * below it for the differences and the
+                             * weighted products (0.1E-999 becomes
+                             * 0.1; its 1E-1004 difference becomes
+                             * 1E-4).  The larger operand is capped
+                             * by CSN_EMAX (never scaled into
+                             * overflow); an empty window (operands
+                             * the full range apart) leaves the tiny
+                             * term's underflow honest - negligible
+                             * next to the large one.  The thresholds
+                             * derive from CSN_EMAX and the operand
+                             * exponents alone - no hardcoded
+                             * -997/996 constants.  Safe on a 16-bit
+                             * int: |kk| <= EMAX = 999. */
+                            if (wa.exp10 < 0 || wb.exp10 < 0) {
                                 mn = (wa.exp10 < wb.exp10)
                                          ? wa.exp10 : wb.exp10;
                                 mx = (wa.exp10 > wb.exp10)
                                          ? wa.exp10 : wb.exp10;
-                                kk = -997 - mn;
-                                if (mx + kk > 996) kk = 996 - mx;
+                                kk = -mn;
+                                if (mx + kk > CSN_EMAX)
+                                    kk = CSN_EMAX - mx;
                                 if (kk < 0) kk = 0;
                             }
                             if (kk > 0) {

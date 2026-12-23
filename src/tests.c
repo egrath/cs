@@ -1734,6 +1734,17 @@ void cs_run_tests(void)
         ckc("H PCT tiny same sign", "PCT(0.1E-999,0.3E-999,0.5)", "+2.0000000000000E-999");
         ckc("H PCT tiny both zero", "PCT(0,0,0.5)", "0");
         ckc("H PCT tiny one zero", "PCT(0,0.5E-999,0.5)", "+2.5000000000000E-999");
+        /* ===== THE SCALING-HEADROOM CORRECTION (the portability
+         * batch): the -997 window was too shallow for closely spaced
+         * operands and near-zero/one fractions ===== */
+        ckc("I PCT close pair", "PCT(0.1E-999,0.1001E-999,0.5)", "+1.0005000000000E-999");
+        ckc("I QUART close pair", "QUART(0.1E-999,0.1001E-999,2)", "+1.0005000000000E-999");
+        ckc("I PCT close 0.101", "PCT(0.1E-999,0.101E-999,0.5)", "+1.0050000000000E-999");
+        ckc("I PCT tiny f", "PCT(0.1E-999,0.5E-999,0.0001)", "+1.0004000000000E-999");
+        ckc("I PCT tiny f neg", "PCT(-0.2E-999,0.5E-999,0.0001)", "-1.9993000000000E-999");
+        ckc("I QUART close E-997", "QUART(0.1E-997,0.1001E-997,2)", "+1.0005000000000E-997");
+        ckc("I PCT close neg pair", "PCT(-0.3E-999,-0.3001E-999,0.5)", "-3.0005000000000E-999");
+        ckc("I PCT close reversed", "PCT(0.1001E-999,0.1E-999,0.5)", "+1.0005000000000E-999");
         {
             /* the 40-cell cumulative-exponent tests (the 16-bit-int
              * narrowing class): 40 x 998 = 39,920 banked - a 16-bit
