@@ -38,25 +38,41 @@ rm -rf $WORK && mkdir -p $WORK
 : > $WORK/compile.log
 for f in src/*.c; do
   case $f in src/io_amiga.c|src/io_vms.c) continue ;; esac
-  clang -std=c89 -g -fsanitize=address -fno-omit-frame-pointer \
+  if clang -std=c89 -g -fsanitize=address -fno-omit-frame-pointer \
         -ftrivial-auto-var-init=pattern -Ibuild -Isrc \
-        -c "$f" -o "$WORK/$(basename $f .c).o" 2>> $WORK/compile.log
+        -c "$f" -o "$WORK/$(basename $f .c).o" 2>> $WORK/compile.log; then
+      :
+  else
+      rc=$?
+      echo "asan gate: compilation FAILED for $f" >&2
+      head -40 $WORK/compile.log >&2
+      echo "the complete log: $WORK/compile.log" >&2
+      exit $rc
+  fi
 done
-clang -fsanitize=address -o $WORK/calcstar $WORK/*.o -lcurses 2>> $WORK/compile.log
-ok=1
-for f in src/*.c; do
-  case $f in src/io_amiga.c|src/io_vms.c) continue ;; esac
-  test -f $WORK/$(basename $f .c).o || ok=0
-done
-test -f $WORK/calcstar || ok=0
-if test $ok -eq 0; then
-  echo "asan gate: compilation FAILED - the diagnostics ($WORK/compile.log):"
-  head -40 $WORK/compile.log
-  exit 1
+if clang -fsanitize=address -o $WORK/calcstar $WORK/*.o -lcurses 2>> $WORK/compile.log; then
+    :
+else
+    rc=$?
+    echo "asan gate: the LINK failed" >&2
+    head -40 $WORK/compile.log >&2
+    echo "the complete log: $WORK/compile.log" >&2
+    exit $rc
 fi
-ASAN_OPTIONS=detect_leaks=0 ./$WORK/calcstar --test > $WORK/out.txt 2>&1
-if grep -q "AddressSanitizer" $WORK/out.txt; then
-  grep -E "ERROR: AddressSanitizer|SUMMARY" $WORK/out.txt | head -4
+if ASAN_OPTIONS=detect_leaks=0 ./$WORK/calcstar --test > $WORK/out.txt 2>&1; then
+    :
+else
+    rc=$?
+    echo "asan gate: the regression run FAILED (exit $rc; the output: $WORK/out.txt)" >&2
+    tail -20 $WORK/out.txt >&2
+    if grep -qE "AddressSanitizer" $WORK/out.txt; then
+        echo "sanitizer diagnostics:" >&2
+        grep -E "ERROR:" $WORK/out.txt | head -4 >&2
+    fi
+    exit $rc
+fi
+if grep -qE "AddressSanitizer|runtime error" $WORK/out.txt; then
+  grep -E "ERROR:|runtime error" $WORK/out.txt | head -4
   echo "asan gate: FAIL (see $WORK/out.txt)"
   exit 1
 fi

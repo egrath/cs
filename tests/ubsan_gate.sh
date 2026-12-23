@@ -28,24 +28,40 @@ rm -rf $WORK && mkdir -p $WORK
 : > $WORK/compile.log
 for f in src/*.c; do
   case $f in src/io_amiga.c|src/io_vms.c) continue ;; esac
-  clang -std=c89 -g -fsanitize=address,undefined \
+  if clang -std=c89 -g -fsanitize=address,undefined \
         -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
-        -Ibuild -Isrc -c "$f" -o "$WORK/$(basename $f .c).o" 2>> $WORK/compile.log
+        -Ibuild -Isrc -c "$f" -o "$WORK/$(basename $f .c).o" 2>> $WORK/compile.log; then
+      :
+  else
+      rc=$?
+      echo "ubsan gate: compilation FAILED for $f" >&2
+      head -40 $WORK/compile.log >&2
+      echo "the complete log: $WORK/compile.log" >&2
+      exit $rc
+  fi
 done
-clang -fsanitize=address,undefined -o $WORK/calcstar $WORK/*.o -lcurses 2>> $WORK/compile.log
-ok=1
-for f in src/*.c; do
-  case $f in src/io_amiga.c|src/io_vms.c) continue ;; esac
-  test -f $WORK/$(basename $f .c).o || ok=0
-done
-test -f $WORK/calcstar || ok=0
-if test $ok -eq 0; then
-  echo "ubsan gate: compilation FAILED - the diagnostics ($WORK/compile.log):"
-  head -40 $WORK/compile.log
-  exit 1
+if clang -fsanitize=address,undefined -o $WORK/calcstar $WORK/*.o -lcurses 2>> $WORK/compile.log; then
+    :
+else
+    rc=$?
+    echo "ubsan gate: the LINK failed" >&2
+    head -40 $WORK/compile.log >&2
+    echo "the complete log: $WORK/compile.log" >&2
+    exit $rc
 fi
-ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
-  ./$WORK/calcstar --test > $WORK/out.txt 2>&1
+if ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+   ./$WORK/calcstar --test > $WORK/out.txt 2>&1; then
+    :
+else
+    rc=$?
+    echo "ubsan gate: the regression run FAILED (exit $rc; the output: $WORK/out.txt)" >&2
+    tail -20 $WORK/out.txt >&2
+    if grep -qE "runtime error|AddressSanitizer" $WORK/out.txt; then
+        echo "sanitizer diagnostics:" >&2
+        grep -E "runtime error|ERROR:" $WORK/out.txt | head -4 >&2
+    fi
+    exit $rc
+fi
 if grep -qE "AddressSanitizer|runtime error|UndefinedBehaviorSanitizer" $WORK/out.txt; then
   grep -E "runtime error|ERROR:" $WORK/out.txt | head -4
   echo "ubsan gate: FAIL (see $WORK/out.txt)"
