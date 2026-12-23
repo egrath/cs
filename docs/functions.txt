@@ -36,8 +36,11 @@ Aggregation (streaming, ranges and value lists)
     SUMNEG(...)     sum of the negative magnitudes
     MAXABS(...)     largest |x|
     MINABS(...)     smallest |x|
-    PRODUCT(...)    the product of all operands; a no-numeric range
-                    gives 1; overflow is Error 0
+    PRODUCT(...)    the product of all operands; the exponent banks
+                    so intermediates never lose a representable
+                    result; a no-numeric range gives 1; a true
+                    overflow is Error 0, a true underflow the
+                    honest 0
     SUMPRODUCT(r1,r2,...)  the element-wise products, summed; the
                     ranges' element counts must match, single cells
                     are one element (no broadcasting)
@@ -73,11 +76,16 @@ Elementary math
     COMBIN(n,k)     combinations (NCR is an alias)
     PERMUT(n,k)     permutations (NPR is an alias)
     GCD(...)        greatest common divisor, variadic (pure BCD
-                    Euclid per fold step; GCD(0,x) = |x|; GCD(0,0)
-                    stays a domain error; integer/12-digit validation
-                    per operand, never suppressed)
-    LCM(...)        least common multiple, variadic; a zero operand
-                    zeroes the LCM; the 12-digit result cap per step
+                    Euclid per fold step; the operand domain: at
+                    most 12 INTEGER digits, integers only - every
+                    operand validated, the first one included;
+                    GCD(0,x) = |x|; GCD(0) = 0; GCD(0,0) and any
+                    all-zero pair set is a domain error)
+    LCM(...)        least common multiple, variadic; the same
+                    12-digit integer operand domain; validation
+                    precedes zero handling (LCM(0,1.5) is an error);
+                    a zero operand zeroes the LCM; the 12-digit
+                    result cap fires per step
     MOD(a,b)        a - b*INTG(a/b)
     POWER(a,b)      a**b (the ** operator also exists)
     ROUND(x,d)      truncate at d decimals (the engine never rounds)
@@ -103,7 +111,9 @@ Trigonometry (radians; the inverse family publishes at 38 digits)
 Engineering
     HYPOT(...)      n-dimensional hypotenuse; power-of-ten scaled
                     sum of squares (exact shifts - no overflow, no
-                    truncated ratios; tame inputs stay exact)
+                    truncated ratios; the scale starts at the first
+                    NONZERO operand at any exponent sign, so 1e-999
+                    works; tame inputs stay exact)
     CEIL(x) FLOOR(x)
     DB(dB)          20*log10(x)
     DBM(w)          10*log10(w)+30

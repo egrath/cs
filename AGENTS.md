@@ -3148,8 +3148,9 @@ CS_COLS/CS_LINES.  Merged to master and
 pushed on the user's instruction (the thirteenth batch through the
 branch rule).
 
-## Aggregation Function Architecture (work order 2026-12-23, branch
-## "variadic" — PERMANENT DEVELOPMENT CONVENTIONS)
+## Aggregation Function Architecture (established by the "variadic"
+## work order 2026-12-23; CORRECTED AND STABILIZED by the "stabfix"
+## work order 2026-12-23 — PERMANENT DEVELOPMENT CONVENTIONS)
 
 **THE MODEL**: every ordinary aggregation function accepts a
 variable-length argument list of arbitrary mixtures — numeric
@@ -3157,9 +3158,8 @@ literals, negative literals, Booleans, direct cell references,
 ranges, arithmetic expressions, function results, nested function
 calls, dynamically constructed references and ranges (`REF()`,
 `REF(1,1)>REF(3,5)`), `VAL()` accessors, and conditional expressions
-— subject to the function's mathematical domain.  There is no new
-argument-count limit: formula length and the parser depth are the
-only bounds.
+— subject to the function's mathematical domain.  There is no
+argument-count limit beyond formula length and the parser depth.
 
 **THE STANDING CONVENTIONS** (future agents extend the library
 under these rules):
@@ -3179,7 +3179,11 @@ under these rules):
    bounded-buffer designs (documented, not silent truncation).
 5. Individual implementations concentrate on accumulator
    initialization, the mathematical operation, function-specific
-   validation and result finalization.
+   validation and result finalization; the specialized folds live
+   in their OWN static helper frames (`agg_xor`/`agg_hypot`/
+   `agg_product`) so the common SUM/MIN/MAX/CNT path keeps a small
+   stack (measured: agg_item 688 -> 352 bytes at gcc -O2
+   -fstack-usage).
 6. Argument expressions are evaluated exactly once, in deterministic
    left-to-right order (`parse_stream`'s `parse_condexpr` per
    argument).
@@ -3190,7 +3194,8 @@ under these rules):
    occurrence (no deduplication, ever).
 9. Numeric constants and shared evaluator dependencies must be
    initialized independently of previously evaluated formulas (the
-   lazy-at-dispatch rule + the fuzzyinit reset hook in the tests).
+   lazy-at-dispatch rule + the `cs_fuzzy_reset()` hook in the
+   tests).
 10. New aggregation functions require regression tests covering
     mixed argument types, dynamic references, nesting, invalid
     inputs, numeric boundaries and cold-start behaviour.
@@ -3199,48 +3204,119 @@ under these rules):
     DEPD) may keep specialized argument models when mathematically
     required.
 
-**THE IMPLEMENTATION (the actual shape)**: the five streaming folds
-— GCD, LCM, HYPOT, XOR (moved from fn_math.c's fixed-arity blocks)
-and the new PRODUCT — run through fn_stats.c's `parse_stream`/
-`agg_item` with NO new accumulator storage: PRODUCT/LCM/GCD/XOR
-reuse `CsAgg.sum` as the running fold; HYPOT reuses `ext` for the
-scale exponent bookkeeping (`CsAgg.ksc`, one int) and `sum` for the
-scaled square sum.  The multiplicative identities start at 1
-(`FN_PRODUCT`/`FN_LCM`: a no-numeric range gives 1 — the user's
-call, 2026-12-23); GCD/HYPOT/XOR's identities are 0.  GCD's
-integer/12-digit validation fires per operand inside `csn_gcd`
-(never suppressed by a converged accumulator); GCD(0,0) stays a
-domain error.  LCM folds through `csn_lcm` (the |a|/g·b rule, the
-12-digit cap per step, a zero operand zeroes the LCM).  HYPOT scales
-by POWERS OF TEN (`ksc` = the largest operand exponent; decimal-
-point shifts are EXACT in BCD) — tame inputs keep every digit
-(HYPOT(3,4,12) = 13 exactly), the squares never overflow (xs ≤ 1),
-the acc ≤ n, and a shift beyond the exponent range underflows to 0
-(the honest negligible-contribution rule); the result is
-`sqrt(acc)·10^ksc` — NOT a naive SQRT(SUMSQ()) and NOT a value-
-division scaling (which truncated non-terminating ratios).  XOR
-folds the binary Zadeh op left to right (0 is the left identity;
-0.5 is ABSORBING — the fold of any number of 0.5s stays 0.5), every
-operand validated in [0,1] with late violations still Error 0.  The
-fuzzy constants are covered by the lazy-at-dispatch initialization
-(the fuzzyinit batch) — XOR as the first function of a session is
-pinned cold.
+**THE STABILIZATION CONVENTIONS** (the "stabfix" work order,
+2026-12-23 — binding for all future numeric work):
+
+1. Numeric validation must occur for EVERY supplied operand,
+   including the first operand and single-operand calls (the GCD
+   fold's old first-operand copy path skipped the check).
+2. Mathematical identities or decisive accumulator values must
+   never suppress required argument evaluation or validation.
+3. Numeric limits are tested immediately below, at and above their
+   boundaries.
+4. Numeric routines intended to operate beyond native integer
+   limits must not depend on native integer conversion for
+   validation (GCD/LCM's old `csn_int_val` gate silently limited
+   the documented 12-digit domain to nine digits; the pure-BCD
+   `csn_gcd_ok` replaced it — `csn_int_val` stays untouched for
+   its other callers).
+5. Intermediate overflow and underflow are considered INDEPENDENTLY
+   of final-result representability (HYPOT's scale and PRODUCT's
+   banked exponent both exist for this reason).
+6. Functions with trailing scalar parameters (PCT/QUART) preserve
+   SYNTACTIC argument boundaries: each argument is parsed once and
+   the following delimiter decides its role; a Range as the final
+   argument is Error 6 even when empty or single-cell; the
+   parameter stays outside the data buffer (the full 512-value
+   capacity works with a trailing scalar).
+7. Commutative aggregation functions carry permutation tests where
+   mathematically appropriate.
+8. New numeric implementations are verified against an independent
+   reference wherever practical (Python Decimal / the precision_ref
+   harness — dev-only, no runtime dependency).
+9. AddressSanitizer and UndefinedBehaviorSanitizer are SEPARATE
+   verification responsibilities (`tests/asan_gate.sh` +
+   `tests/ubsan_gate.sh`; UBSan's founding catch was the
+   coordinate parser's signed overflow, triggered by the existing
+   suite itself).
+10. Architectural documentation describes the ACTUAL implementation
+    and verified behaviour — obsolete claims are corrected, not
+    retained for historical continuity.
+11. Passing the existing regression suite alone is INSUFFICIENT
+    evidence of numeric correctness (five confirmed defects passed
+    it).
+12. Regression tests for confirmed defects reproduce the original
+    failure before the correction whenever practical.
+
+**THE IMPLEMENTATION (the verified shape)**: the streaming folds —
+GCD, LCM, HYPOT, XOR and PRODUCT — run through `parse_stream`/
+`agg_item` with the specialized math in static helpers.  The
+accumulator state: `CsAgg.sum` is the running fold for
+GCD/LCM/PRODUCT/XOR; HYPOT uses `sum` (the scaled square sum) plus
+the union member `u.ksc` (the power-of-ten scale); PRODUCT banks
+its exponent in the union member `u.pexp` (a long — 4000 operands
+x 999 needs ~22 bits, safe on 16-bit-int platforms).  THE LIMITS
+AND SEMANTICS:
+
+- **GCD**: `csn_gcd_ok` (pure BCD: zero valid; an integer iff
+  `exp10 >= ndig`; at most 12 integer digits, `exp10 <= 12`)
+  validates EVERY operand in the fold.  Zero operands are valid
+  but skip the math; the all-zero domain rule applies at
+  finalization: no numerics -> 0, one zero -> 0, >= 2 all-zero ->
+  Error 0 (GCD(0)=0, GCD(0,0)=Error 0, GCD(0,0,6)=6).  The operand
+  domain is 12 integer digits (GCD(999999999999,3)=3,
+  GCD(1000000000000,2)=Error 0).
+- **LCM**: the identity 1 start; `csn_lcm` validates BOTH operands
+  BEFORE the zero check (LCM(0,1.5)=Error 0 — order-independent);
+  a zero operand zeroes the LCM; the |a|/g*b rule keeps the
+  intermediates small; the 12-digit RESULT cap fires per step (an
+  intentional step-order dependency, documented).  The operand
+  domain is 12 integer digits.
+- **HYPOT**: the power-of-ten scaled sum of squares — the scale is
+  established by the FIRST NONZERO operand at ANY exponent sign
+  (the zero-initialized ksc only grew from 0: 3E-501 squared
+  unscaled and underflowed), leading zeros establish nothing, a
+  larger exponent rescales exactly.  Decimal-point shifts are
+  EXACT in BCD: tame inputs keep every digit (HYPOT(3,4,12)=13
+  exactly), the squares never overflow, and a shift beyond the
+  exponent range underflows to 0 (the honest
+  negligible-contribution rule).  NOT a naive SQRT(SUMSQ()).
+- **XOR**: the binary Zadeh op folded left to right (0 is the left
+  identity; 0.5 is ABSORBING); every operand validated in [0,1]
+  with late violations still Error 0.
+- **PRODUCT**: the stable streaming product — the accumulator is
+  pre-scaled to its own mantissa before every multiply (an exact
+  shift) and the exponent banks in `u.pexp`; the true running
+  product is acc*10^pexp at all times, so intermediate
+  overflow/underflow never destroys a representable result
+  (PRODUCT(1E-600,1E-600,1E600)=1E-600; PRODUCT(1E500,1E500,0)=0 —
+  the zero factor lands after the banked exponents).  The
+  finalize applies the banked exponent through the engine's own
+  conventions: a true overflow is Error 0, a true underflow the
+  honest 0.  A zero factor zeroes the accumulator and later
+  operands keep evaluating and validating
+  (PRODUCT(0,"invalid")=Error 6).  A no-numeric range gives 1.
 
 **THE INTENTIONAL EXCEPTIONS** (documented deviations): PRODUCT/LCM's
-no-numeric → 1 (the family's other functions → 0 — the user's
+no-numeric -> 1 (the family's other functions -> 0 — the user's
 call); the in-app help screens stay BYTE-IDENTICAL to the 1982
 original (the extensions are documented here and in README, not in
 ;H); SUMPRODUCT/CORR/RSQ/INTEG/DIFF/SPLINE/DIST/REGR-family keep
-their structural argument models (excluded from this work order).
+their structural argument models (excluded by the work orders);
+LCM's 12-digit cap is per-step (an intentional order dependency).
+
+**THE COORDINATE PARSER RULE** (the stabilization batch): every
+decimal accumulator in a coordinate context rejects excessive
+digits BEFORE the multiply — `cs_parse_coord` at the 4th digit,
+`cs_del_side_parse` (the delete-dialog side parser, exported for
+the pins) the same way; UBSan is the standing proof
+(`tests/ubsan_gate.sh`).
 
 **THE AUDIT RESULT**: the unified model already existed for the SUM
 family (the streaming batches); the violations were exactly the
 four fixed-arity functions.  num.c's `ensure_const`/`ensure_trig_set`
 are self-contained per consumer; the RNG seeds at first use; no
 other cross-file lazy-init dependency exists.
-**THE USER'S VERDICT (2026-12-23)**: looks good — `variadic` merged
-to master and pushed on the user's OK (the twelfth batch through
-the branch rule).
 
 ## THE FUZZY INIT-ORDER REGRESSION (work order, 2026-12-23, branch
 ## "fuzzyinit")

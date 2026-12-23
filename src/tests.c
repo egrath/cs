@@ -1572,6 +1572,14 @@ void cs_run_tests(void)
         cke("B PRODUCT true overflow", "PRODUCT(1E500,1E500)", -1);
         cke("B PRODUCT string after 0", "PRODUCT(0,\"invalid\")", 6);
         cke("B PRODUCT div0 after 0", "PRODUCT(0,1/0)", -1);
+        /* the E-batch boundary and permutation sweep */
+        ckc("E GCD rev 12-digit", "GCD(2,1000000000)", "+2.0000000000000E+1");
+        ckc("E LCM zero perm 1", "LCM(0,4,6)", "0");
+        ckc("E LCM zero perm 2", "LCM(4,6,0)", "0");
+        ckc("E PRODUCT repeated", "PRODUCT(2,2,2)", "+8.0000000000000E+1");
+        ckc("E HYPOT mixed mag", "HYPOT(1E500,1)", "+1.0000000000000E+501");
+        ckc("E HYPOT single huge", "HYPOT(1E500)", "+1.0000000000000E+501");
+        ckc("E GCD 12-digit coprime", "GCD(999999999997,2)", "+1.0000000000000E+1");
         /* GCD/LCM: variadic, single operand, nesting, mixes */
         ckc("GCD 4 args", "GCD(12,18,24,30)", "+6.0000000000000E+1");
         ckc("GCD 1 arg", "GCD(12)", "+1.2000000000000E+2");

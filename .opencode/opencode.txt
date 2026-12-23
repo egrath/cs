@@ -3360,3 +3360,36 @@ PREVIOUS BATCH (5 items, verified):
 - THE MINSIZE VERDICT (2026-12-23): merged to master and pushed on
   the user's instruction (the thirteenth batch through the branch
   rule).
+- THE STABFIX BATCH (work order, 2026-12-23, branch stabfix; five
+  commits A-E): eight confirmed defects from an independent review,
+  each reproduced with failing pins BEFORE the fix.  (A) integer
+  correctness: csn_gcd_ok (pure BCD - exp10>=ndig integer,
+  exp10<=12 digits - replaced the csn_int_val gate that silently
+  limited the 12-digit domain to 9); csn_lcm validates BEFORE the
+  zero check; the GCD fold validates EVERY operand (the old first-
+  item copy skipped it - GCD(1.5)=1.5, even 13 digits slipped) and
+  the all-zero domain rule applies at finalization (GCD(0)=0,
+  GCD(0,0)=Error, GCD(0,0,6)=6).  (B) stability: HYPOT's scale
+  starts at the FIRST NONZERO operand at any sign (the zero-init
+  ksc made 3E-501 underflow); PRODUCT banks its exponent in
+  CsAgg.u.pexp (a long, the union with ksc) - the true product is
+  acc*10^pexp at all times.  (C) PCT/QUART parse each argument once
+  and the delimiter decides the role (med_collect_val extracted) -
+  a Range as the final argument is Error 6; the parameter is
+  outside the 512 buffer.  (D) cs_parse_coord rejects at the 4th
+  digit BEFORE the multiply (UBSan's founding catch: the suite
+  itself overflowed the int); the audit found command.c's
+  parse_del_side - the SAME overflow plus a word[8] stack write;
+  both capped; exported cs_del_side_parse; tests/ubsan_gate.sh (ASan
+  + UBSan, diagnostics = failures).  The specialized folds moved to
+  static helpers (agg_xor/hypot/product): agg_item 688 -> 352
+  bytes (gcc -fstack-usage).  THE REFACTOR'S OWN REGRESSION: the
+  cases returned before the cnt/started tail - the finalizer saw
+  cnt=0 and every specialized function answered its identity; the
+  pins caught it.  (E) the boundary/permutation sweep + the
+  independent Decimal verification.  AGENTS.md's architecture
+  section rewritten to the verified truth + the 12 stabilization
+  conventions; README/functions.txt limits corrected.  VERIFIED:
+  --test 1198 (baseline 1124); all four compilers + DOS + the Amiga
+  cross build; both stubs; ASAN + UBSAN gates clean; the idle gate
+  MATCH.

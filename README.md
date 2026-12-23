@@ -794,17 +794,31 @@ no numeric values gives **0** for SUM/MAX/MIN/GCD/HYPOT/XOR and **1**
 for `PRODUCT` and `LCM` (the multiplicative identity — the user's
 call: a 0 would destroy the whole expression).
 
-The newly variadic functions:
+The newly variadic functions (the effective limits, verified by the
+stabilization batch):
 
-    +GCD(12,18,24,30)        6      (GCD(0,x)=|x|; GCD(0,0) is an error)
-    +LCM(4,6,8)              24     (a zero operand zeroes the LCM;
-                                     the 12-digit result cap per step)
+    +GCD(12,18,24,30)        6      (operands: at most 12 integer
+                                     digits, integers only, EVERY
+                                     operand validated; GCD(0,x)=|x|;
+                                     GCD(0)=0, GCD(0,0) is an error,
+                                     GCD(0,0,6)=6)
+    +LCM(4,6,8)              24     (the same 12-digit operand domain;
+                                     a zero operand zeroes the LCM;
+                                     the 12-digit RESULT cap per step;
+                                     validation precedes zero handling:
+                                     LCM(0,1.5) is an error)
     +HYPOT(3,4,12)           13     (n dimensions; power-of-ten scaled
                                      sum of squares — exact shifts, no
-                                     overflow at 1e500 magnitudes)
+                                     overflow at 1e500 magnitudes, and
+                                     the scale starts at the first
+                                     NONZERO operand so 1e-999 works
+                                     too; tame inputs stay exact)
     +XOR(1,1,1,0)            1      (the Zadeh binary op folded left to
                                      right; every operand in [0,1])
-    +PRODUCT(-2,-3,4)        24     (new; a no-numeric range gives 1)
+    +PRODUCT(-2,-3,4)        24     (new; a no-numeric range gives 1;
+                                     the exponent banks so intermediates
+                                     never overflow or underflow a
+                                     representable result)
 
 `PRODUCT` is the streaming product of all operands: a real zero
 factor still zeroes the result (`PRODUCT(1,2,0,4)` = 0), overflow is
