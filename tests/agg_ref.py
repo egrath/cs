@@ -90,7 +90,7 @@ print("  LCM(100000,10001,1)    -> %d" % math.lcm(100000, 10001, 1))
 # The harness is generated C (dev-only, built by this script):
 # cs_eval_formula + csn_canon compared against the expected canon
 # strings.
-import subprocess, sys, os, tempfile
+import subprocess, sys, os, tempfile, shutil
 
 def interp(a, b, f):
     return (1 - f) * a + f * b
@@ -121,9 +121,50 @@ for e in (-999, -998, 998):
                 cases.append((expr, canon(r)))
                 cases.append((qexpr, canon(r)))
 
-print("the systematic matrix: %d representable comparisons, "
+print("the original matrix: %d representable comparisons, "
       "%d excluded (the genuine underflow -> 0)" %
       (len(cases), excluded))
+
+# ===== the EXTENDED matrix (the portability batch): closely spaced
+# operands - the case class the old -997 window failed =====
+# exponents -999..-990 x a = 0.1*10^e x b in the closely spaced
+# mantissas x f 0.25/0.5/0.75, both PCT and QUART=4f: 180 cases.
+# (b - a) sits 2-5 orders below the operands: the headroom test.
+ext_cases = []
+for e in (-999, -998, -997, -996, -995, -990):
+    a = Decimal("0.1").scaleb(e)
+    for ms in ("0.11", "0.101", "0.1001", "0.10001", "0.100001"):
+        b = Decimal(ms).scaleb(e)
+        for f in (Decimal("0.25"), Decimal("0.5"), Decimal("0.75")):
+            r = a + f * (b - a)
+            expr = "PCT(0.1E%d,%sE%d,%s)" % (e, ms, e, f)
+            q = f * 4
+            qexpr = "QUART(0.1E%d,%sE%d,%d)" % (e, ms, e, int(q))
+            ext_cases.append((expr, canon(r)))
+            ext_cases.append((qexpr, canon(r)))
+cases = cases + ext_cases
+print("the extended matrix: %d closely spaced comparisons added "
+      "(the headroom test class)" % len(ext_cases))
+
+# ===== the BOUNDARY group (separate from the 1638 baseline): the
+# fractions near zero and one, the negative and asymmetric
+# operands, the extreme exponents =====
+bnd_cases = []
+for e in (-999, -995, 995, 998):
+    for (msa, msb, fa, fb) in (("0.1", "0.1001", "0.1", "0.9"),
+                               ("-0.3", "0.5", "0.0001", "0.9999"),
+                               ("0.1", "0.9", "0.000001", "0.999999"),
+                               ("-0.1", "0.9", "0.5", "0.5")):
+        a = Decimal(msa).scaleb(e)
+        b = Decimal(msb).scaleb(e)
+        for f in (Decimal(fa), Decimal(fb)):
+            r = a + f * (b - a)
+            bnd_cases.append(("PCT(%sE%d,%sE%d,%s)" % (msa, e, msb, e,
+                                                       f),
+                              canon(r)))
+print("the boundary group: %d comparisons (fractions near 0/1, "
+      "negative and asymmetric operands)" % len(bnd_cases))
+cases = cases + bnd_cases
 
 lines = []
 lines.append("#include <stdio.h>")
@@ -166,18 +207,35 @@ for f in ["num", "cells", "parser", "fn_math", "fn_stats", "fn_eng",
                        capture_output=True)
     if r.returncode:
         print("harness compile failed:", f)
+        print((r.stderr or b"").decode()[:600])
         sys.exit(1)
     objs.append(o)
-r = subprocess.run(["clang", "-std=c89", "-g", "-Ibuild", "-Isrc", "-w",
+# the link stub for the interactive-layer symbols cs.c owns
+# (generated INSIDE the temp dir - no untracked development-machine
+# files; the last batch hardcoded /tmp/dl/emptystub.c, which no
+# clean checkout has)
+stub = os.path.join(work, "emptystub.c")
+open(stub, "w").write(
+    "#include \"cs.h\"\n"
+    "void cs_move_cursor(int y, int x) { (void) y; (void) x; }\n"
+    "void cs_scroll_h(void) { }\n"
+    "void cs_scroll_v(void) { }\n"
+    "void cs_toggle_celltype(void) { }\n"
+    "void cs_set_errpend(int on) { (void) on; }\n"
+    "void cs_stay_visible(void) { }\n")
+cc = os.environ.get("CC", "clang")
+r = subprocess.run([cc, "-std=c89", "-g", "-Ibuild", "-Isrc", "-w",
                     "-o", os.path.join(work, "harness"), hc] +
-                   objs + ["/tmp/dl/emptystub.c", "-lcurses"],
+                   objs + [stub, "-lcurses"],
                    capture_output=True)
 if r.returncode:
-    print("harness link failed:", r.stderr.decode()[:400])
+    print("harness link failed:")
+    print(r.stderr.decode()[:600])
     sys.exit(1)
 r = subprocess.run([os.path.join(work, "harness")], capture_output=True,
                    text=True)
 print(r.stdout.strip())
+shutil.rmtree(work, ignore_errors=True)
 if r.returncode or "0 failed" not in r.stdout:
     print("agg_ref: the engine DISAGREES with the reference")
     sys.exit(1)
