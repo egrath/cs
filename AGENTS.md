@@ -3311,6 +3311,9 @@ digits BEFORE the multiply — `cs_parse_coord` at the 4th digit,
 `cs_del_side_parse` (the delete-dialog side parser, exported for
 the pins) the same way; UBSan is the standing proof
 (`tests/ubsan_gate.sh`).
+**THE USER'S VERDICT (2026-12-23)**: looks good — `stabfix` merged
+to master and pushed on the user's OK (the fourteenth batch through
+the branch rule).
 
 **THE AUDIT RESULT**: the unified model already existed for the SUM
 family (the streaming batches); the violations were exactly the

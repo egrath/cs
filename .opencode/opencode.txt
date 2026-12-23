@@ -3393,3 +3393,6 @@ PREVIOUS BATCH (5 items, verified):
   --test 1198 (baseline 1124); all four compilers + DOS + the Amiga
   cross build; both stubs; ASAN + UBSAN gates clean; the idle gate
   MATCH.
+- THE STABFIX VERDICT (the user, 2026-12-23): looks good -> merged
+  to master and pushed (the fourteenth batch through the branch
+  rule).  --test 1198; both sanitizer gates standing.

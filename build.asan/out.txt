@@ -507,6 +507,13 @@ ok   B PRODUCT zero first     = 0
 ok   B PRODUCT true overflow  -> Error -1
 ok   B PRODUCT string after 0 -> Error 6
 ok   B PRODUCT div0 after 0   -> Error -1
+ok   E GCD rev 12-digit       = +2.0000000000000E+1
+ok   E LCM zero perm 1        = 0
+ok   E LCM zero perm 2        = 0
+ok   E PRODUCT repeated       = +8.0000000000000E+1
+ok   E HYPOT mixed mag        = +1.0000000000000E+501
+ok   E HYPOT single huge      = +1.0000000000000E+501
+ok   E GCD 12-digit coprime   = +1.0000000000000E+1
 ok   GCD 4 args               = +6.0000000000000E+1
 ok   GCD 1 arg                = +1.2000000000000E+2
 ok   GCD nested               = +6.0000000000000E+1
