@@ -3277,6 +3277,9 @@ under these rules):
     actionable compiler and runtime diagnostics (the buildno
     header without a counter bump; compile logs shown on
     failure).
+    (THE AGGFINAL VERDICT: the user's OK, 2026-12-23 — merged to
+    master and pushed, the fifteenth batch through the branch
+    rule; the aggregation stabilization phase is FINISHED.)
 
 **THE IMPLEMENTATION (the verified shape)**: the streaming folds —
 GCD, LCM, HYPOT, XOR and PRODUCT — run through `parse_stream`/
