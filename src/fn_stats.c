@@ -369,19 +369,36 @@ static int parse_stream(P *ps, int f, CsAgg *ag)
  * MED_MAX; beyond the bound is Error 0 (a silently truncated result
  * would be a lie).  Shared by MED, PCT and QUART. */
 
+static int med_collect_val(Val *v, Csn **bufp, int *capp, int *cnt);
+
 static int med_collect_arg(P *ps, Csn **bufp, int *capp, int *cnt)
 {
-    int n = *cnt;
     Val v;
     int e;
     memset(&v, 0, sizeof(v));
     csn_zero(&v.num);
     v = parse_condexpr(ps);
     if (!v.good) { e = v.err; val_free(&v); return e ? e : 0; }
-    if (v.type == VT_RANGE) {
+    e = med_collect_val(&v, bufp, capp, cnt);
+    val_free(&v);
+    return e;
+}
+
+/* collect ONE PARSED argument (a range's numerics or a scalar) into
+ * the bounded buffer: -1 = ok, else the error code.  The caller owns
+ * *v on every path (frees it).  Shared by MED, PCT and QUART - the
+ * PCT/QUART trailing-parameter loop needs the argument PARSED so the
+ * following delimiter can decide its role (the stabilization batch:
+ * the old blind collection could not tell the last syntactic
+ * argument from the last numeric). */
+static int med_collect_val(Val *v, Csn **bufp, int *capp, int *cnt)
+{
+    int n = *cnt;
+    int e;
+    if (v->type == VT_RANGE) {
         int c, r;
-        for (r = v.rng.start.row; r <= v.rng.end.row; r++)
-            for (c = v.rng.start.col; c <= v.rng.end.col; c++) {
+        for (r = v->rng.start.row; r <= v->rng.end.row; r++)
+            for (c = v->rng.start.col; c <= v->rng.end.col; c++) {
                 Cell *cl = cs_getcell(c, r);
                 if (!cl) continue;
                 if (cl->type == CE_NUM && !cl->iserr && !cl->strres) {
@@ -389,35 +406,34 @@ static int med_collect_arg(P *ps, Csn **bufp, int *capp, int *cnt)
                     if (n == *capp) {
                         *capp *= 2;
                         if (*capp > MED_MAX) *capp = MED_MAX;
-                        if (n >= *capp) { val_free(&v); return 0; }
+                        if (n >= *capp) return 0;
                         ne = (Csn *) realloc(*bufp,
                                 (size_t) *capp * sizeof(Csn));
-                        if (!ne) { val_free(&v); return 0; }
+                        if (!ne) return 0;
                         *bufp = ne;
                     }
                     csn_copy(&(*bufp)[n++], &cl->val);
                 } else if (cl->iserr && !cl->strres) {
-                    val_free(&v); return 0;
+                    return 0;
                 }
             }
     } else {
-        e = val_deref(&v);
-        if (e >= 0) { val_free(&v); return e; }
-        if (v.type == VT_STR) { val_free(&v); return 6; }
+        e = val_deref(v);
+        if (e >= 0) return e;
+        if (v->type == VT_STR) return 6;
         {
             Csn *ne;
             if (n == *capp) {
                 *capp *= 2;
                 if (*capp > MED_MAX) *capp = MED_MAX;
-                if (n >= *capp) { val_free(&v); return 0; }
+                if (n >= *capp) return 0;
                 ne = (Csn *) realloc(*bufp, (size_t) *capp * sizeof(Csn));
-                if (!ne) { val_free(&v); return 0; }
+                if (!ne) return 0;
                 *bufp = ne;
             }
-            csn_copy(&(*bufp)[n++], &v.num);
+            csn_copy(&(*bufp)[n++], &v->num);
         }
     }
-    val_free(&v);
     *cnt = n;
     return -1;
 }
@@ -680,10 +696,55 @@ Val cs_fn_stats(int f, P *ps)
                 long loi, i, j;
                 mbuf = (Csn *) malloc((size_t) mcap * sizeof(Csn));
                 if (!mbuf) { val_err(&v, 0); return v; }
-                /* the WHOLE argument list is collected (ranges and
-                 * scalars mix); the LAST argument is the percentile -
-                 * that resolves PCT(1,2,3,4,0.5): data 1,2,3, p 0.5 */
-                e2 = parse_med_collect(ps, &mbuf, &mcap, &mcnt);
+                /* the arguments are parsed ONE at a time; the
+                 * FOLLOWING delimiter decides the role (the
+                 * stabilization batch, 2026-12-23): ',' = data (the
+                 * med_collect semantics), ')' = the trailing scalar
+                 * parameter - a RANGE there is Error 6, even empty
+                 * or single-cell (the old blind collection popped
+                 * the LAST NUMERIC: PCT(10,20,0.5,Z1>Z2) over an
+                 * empty range silently took 0.5 as data).  The
+                 * parameter stays OUT of the buffer: the full
+                 * 512-value data capacity works with a trailing
+                 * scalar.  Each argument is evaluated exactly once,
+                 * left to right. */
+                csn_zero(&p);
+                for (;;) {
+                    Val a;
+                    int ce;
+                    memset(&a, 0, sizeof(a));
+                    csn_zero(&a.num);
+                    a = parse_condexpr(ps);
+                    if (!a.good) {
+                        e2 = a.err ? a.err : 0;
+                        val_free(&a);
+                        break;
+                    }
+                    skip_ws(&ps->p);
+                    if (*ps->p == ',') {
+                        ps->p++;
+                        ce = med_collect_val(&a, &mbuf, &mcap, &mcnt);
+                        val_free(&a);
+                        if (ce >= 0) { e2 = ce; break; }
+                        continue;
+                    }
+                    if (a.type == VT_RANGE) {
+                        e2 = 6;                /* not a scalar */
+                        val_free(&a);
+                        break;
+                    }
+                    ce = val_deref(&a);
+                    if (ce >= 0) { e2 = ce; val_free(&a); break; }
+                    if (a.type == VT_STR) {
+                        e2 = 6;                /* the strict rule */
+                        val_free(&a);
+                        break;
+                    }
+                    csn_copy(&p, &a.num);
+                    val_free(&a);
+                    e2 = -1;
+                    break;
+                }
                 if (e2 >= 0) { free(mbuf); val_err(&v, e2); return v; }
                 skip_ws(&ps->p);
                 if (*ps->p != ')') {
@@ -695,7 +756,6 @@ Val cs_fn_stats(int f, P *ps)
                 if (mcnt == 0) {
                     free(mbuf); val_err(&v, 3); return v;
                 }
-                p = mbuf[--mcnt];
                 /* QUART's q: an exact integer 0..4 -> p = q/4 */
                 if (f == FN_QUART) {
                     Csn qi;

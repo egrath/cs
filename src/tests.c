@@ -1763,8 +1763,12 @@ void cs_run_tests(void)
         cke("PCT 1.2", "PCT(A1>A5,1.2)", -1);
         cke("PCT -0.1", "PCT(A1>A5,-0.1)", -1);
         cke("PCT text arg", "PCT(A1>A5,\"x\")", 6);
-        cke("PCT no p", "PCT(A1>A5)", -1);      /* its last value 5 IS p */
-        cke("QUART no q", "QUART(A1>A5)", -1);
+        /* the trailing-parameter rule (the stabilization batch): a
+         * RANGE as the final argument is rejected - even empty or
+         * single-cell (the old code silently popped the last
+         * numeric as the parameter) */
+        cke("PCT no p", "PCT(A1>A5)", 6);
+        cke("QUART no q", "QUART(A1>A5)", 6);
         /* QUART: q integer 0..4 = PCT(q/4) */
         ckc("QUART 0", "QUART(A1>A5,0)", "+1.0000000000000E+1");
         ckc("QUART 1", "QUART(A1>A5,1)", "+2.0000000000000E+1");
@@ -1772,6 +1776,33 @@ void cs_run_tests(void)
         ckc("QUART 3", "QUART(A1>A5,3)", "+4.0000000000000E+1");
         ckc("QUART 4", "QUART(A1>A5,4)", "+5.0000000000000E+1");
         cke("QUART fractional", "QUART(A1>A5,2.5)", -1);
+        /* the C-batch boundary pins (the stabilization work order) */
+        cke("C PCT trailing empty range", "PCT(10,20,0.5,Z1>Z2)", 6);
+        cke("C QUART trailing empty range", "QUART(10,20,2,Z1>Z2)", 6);
+        cke("C PCT trailing single-cell", "PCT(10,20,A1>A1)", 6);
+        cke("C QUART trailing range", "QUART(10,20,A1>A2)", 6);
+        ckc("C PCT lit+lit+p", "PCT(10,20,0.5)", "+1.5000000000000E+2");
+        ckc("C QUART lit+lit+q", "QUART(10,20,2)", "+1.5000000000000E+2");
+        {
+            /* the FULL 512-value data capacity with a trailing
+             * scalar (the parameter no longer consumes a slot) */
+            int w;
+            Csn vv;
+            cs_clear_all();
+            csn_parse("7", &vv);
+            for (w = 0; w < 512; w++)
+                cs_set_num(tcell(w / 128, w % 128), "7", &vv, 0, NULL);
+            ckc("C PCT 512 data", "PCT(A1>E128,0.5)", "+7.0000000000000E+1");
+            ckc("C QUART 512 data", "QUART(A1>E128,2)", "+7.0000000000000E+1");
+            cs_set_num(tcell(4, 0), "7", &vv, 0, NULL);   /* the 513rd */
+            cke("C PCT 513 data", "PCT(A1>E128,0.5)", -1);
+            cke("C QUART 513 data", "QUART(A1>E128,2)", -1);
+            cke("C MED 513 data", "MED(A1>E128)", -1);
+            cs_clear_all();
+            /* restore the state the following pins expect */
+            setv(0, 0, "1"); setv(0, 1, "2"); setv(0, 2, "3");
+            setv(0, 3, "4"); setv(0, 4, "5");
+        }
         cke("QUART 5", "QUART(A1>A5,5)", -1);
         cke("QUART -1", "QUART(A1>A5,-1)", -1);
         /* the constant range: variance 0 */
@@ -1805,7 +1836,8 @@ void cs_run_tests(void)
         ckc("PCT 1234 0.75", "PCT(1,2,3,4,0.75)",
             "+3.2500000000000E+1");
         ckc("PCT single", "PCT(5,0.3)", "+5.0000000000000E+1");
-        cke("PCT empty", "PCT(B7>B9,0.5)", -1);
+        cke("PCT empty data", "PCT(B7>B9,0.5)", 3);  /* no data: the
+                                                    established code */
         /* an error cell in the range aborts (the family behavior) */
         cs_commit_entry(0, 9, "+1/0");          /* A10 = ?n? */
         cke("VAR error cell", "VAR(A1>A10)", -1);
