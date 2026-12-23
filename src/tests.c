@@ -1691,6 +1691,33 @@ void cs_run_tests(void)
         ckc("F PRODUCT zero late", "PRODUCT(1E500,1E500,0)", "0");
         ckc("F PRODUCT zero first", "PRODUCT(0,1E500,1E500)", "0");
         cke("F PRODUCT true overflow", "PRODUCT(1E500,1E500)", -1);
+        /* ===== PERCENTILE CORRECTNESS (the final batch): the
+         * restored empty-data semantics and the overflow-resistant
+         * interpolation ===== */
+        cke("G PCT empty range", "PCT(Z1>Z2,0.5)", -1);
+        cke("G QUART empty range", "QUART(Z1>Z2,2)", -1);
+        cke("G PCT two empty ranges", "PCT(Z1>Z2,Z3>Z4,0.5)", -1);
+        cke("G QUART two empty ranges", "QUART(Z1>Z2,Z3>Z4,2)", -1);
+        cke("G PCT trailing range", "PCT(10,20,0.5,Z1>Z2)", 6);
+        cke("G QUART trailing range", "QUART(10,20,2,Z1>Z2)", 6);
+        cke("G PCT trailing single-cell", "PCT(10,20,A1>A1)", 6);
+        cke("G PCT missing data arg", "PCT(0.5)", 3);
+        cke("G QUART missing data arg", "QUART(2)", 3);
+        ckc("G PCT lit+lit+p", "PCT(10,20,0.5)", "+1.5000000000000E+2");
+        ckc("G QUART lit+lit+q", "QUART(10,20,2)", "+1.5000000000000E+2");
+        /* the overflow-resistant interpolation (opposite signs) */
+        ckc("G PCT mid zero", "PCT(-9E998,9E998,0.5)", "0");
+        ckc("G PCT 0.25", "PCT(-9E998,9E998,0.25)", "-4.5000000000000E+999");
+        ckc("G PCT 0.75", "PCT(-9E998,9E998,0.75)", "+4.5000000000000E+999");
+        ckc("G PCT endpoint 0", "PCT(-9E998,9E998,0)", "-9.0000000000000E+999");
+        ckc("G PCT endpoint 1", "PCT(-9E998,9E998,1)", "+9.0000000000000E+999");
+        ckc("G PCT reversed", "PCT(9E998,-9E998,0.5)", "0");
+        ckc("G QUART q0", "QUART(-9E998,9E998,0)", "-9.0000000000000E+999");
+        ckc("G QUART q1", "QUART(-9E998,9E998,1)", "-4.5000000000000E+999");
+        ckc("G QUART q2", "QUART(-9E998,9E998,2)", "0");
+        ckc("G QUART q3", "QUART(-9E998,9E998,3)", "+4.5000000000000E+999");
+        ckc("G QUART q4", "QUART(-9E998,9E998,4)", "+9.0000000000000E+999");
+        cke("G QUART fractional", "QUART(-9E998,9E998,2.5)", -1);
         {
             /* the 40-cell cumulative-exponent tests (the 16-bit-int
              * narrowing class): 40 x 998 = 39,920 banked - a 16-bit
@@ -1913,8 +1940,11 @@ void cs_run_tests(void)
         ckc("PCT 1234 0.75", "PCT(1,2,3,4,0.75)",
             "+3.2500000000000E+1");
         ckc("PCT single", "PCT(5,0.3)", "+5.0000000000000E+1");
-        cke("PCT empty data", "PCT(B7>B9,0.5)", 3);  /* no data: the
-                                                    established code */
+        cke("PCT empty data", "PCT(B7>B9,0.5)", -1); /* supplied data
+                                        * with no numerics: the
+                                        * ESTABLISHED Error 0 (restored
+                                        * by the final batch - the
+                                        * stabfix Error 3 was wrong) */
         /* an error cell in the range aborts (the family behavior) */
         cs_commit_entry(0, 9, "+1/0");          /* A10 = ?n? */
         cke("VAR error cell", "VAR(A1>A10)", -1);

@@ -725,8 +725,8 @@ Val cs_fn_stats(int f, P *ps)
              * MED's empty -> 0: a rank of nothing is undefined). */
             if (f == FN_PCT || f == FN_QUART) {
                 Csn *mbuf = NULL;
-                int mcap = 16, mcnt = 0, e2, err = 0;
-                Csn p, zero, one, lo, fr, t, ncs;
+                int mcap = 16, mcnt = 0, e2, err = 0, dargs = 0;
+                Csn p, zero, one, lo, fr, t, ncs, wa, wb;
                 long loi, i, j;
                 mbuf = (Csn *) malloc((size_t) mcap * sizeof(Csn));
                 if (!mbuf) { val_err(&v, 0); return v; }
@@ -741,8 +741,16 @@ Val cs_fn_stats(int f, P *ps)
                  * parameter stays OUT of the buffer: the full
                  * 512-value data capacity works with a trailing
                  * scalar.  Each argument is evaluated exactly once,
-                 * left to right. */
+                 * left to right.  The SYNTACTIC data-argument count
+                 * is tracked separately from the collected numerics
+                 * (the final batch, 2026-12-23): data SUPPLIED but
+                 * no numeric values is the ESTABLISHED Error 0 ("a
+                 * rank of nothing is undefined" - the batch-B
+                 * decision); NO data argument at all is Error 3 (a
+                 * missing required argument) - the stabilization
+                 * batch's Error 3 for both was wrong. */
                 csn_zero(&p);
+                dargs = 0;
                 for (;;) {
                     Val a;
                     int ce;
@@ -757,6 +765,7 @@ Val cs_fn_stats(int f, P *ps)
                     skip_ws(&ps->p);
                     if (*ps->p == ',') {
                         ps->p++;
+                        dargs++;
                         ce = med_collect_val(&a, &mbuf, &mcap, &mcnt);
                         val_free(&a);
                         if (ce >= 0) { e2 = ce; break; }
@@ -788,7 +797,9 @@ Val cs_fn_stats(int f, P *ps)
                 val_free(&v);
                 csn_zero(&v.num);
                 if (mcnt == 0) {
-                    free(mbuf); val_err(&v, 3); return v;
+                    free(mbuf);
+                    val_err(&v, dargs > 0 ? 0 : 3);
+                    return v;
                 }
                 /* QUART's q: an exact integer 0..4 -> p = q/4 */
                 if (f == FN_QUART) {
@@ -814,8 +825,9 @@ Val cs_fn_stats(int f, P *ps)
                         mbuf[j + 1] = mbuf[j];
                     mbuf[j + 1] = t;
                 }
-                if (!err && mcnt == 0)
-                    err = 1;            /* no numbers to rank */
+                /* (the old `if (!err && mcnt == 0) err = 1` here was
+                 * unreachable: the empty-data case is handled at the
+                 * argument-collection exit above) */
                 if (!err) {
                     /* rank = p*(n-1); lo = floor(rank);
                      * result = v[lo] + fr*(v[lo+1]-v[lo]) */
@@ -827,12 +839,29 @@ Val cs_fn_stats(int f, P *ps)
                         loi = csn_to_long_val(&lo);
                         if (loi >= mcnt - 1 || csn_is_zero(&fr))
                             csn_copy(&v.num, &mbuf[loi]);
-                        else {
+                        else if ((mbuf[loi].sign == 0) ==
+                                 (mbuf[loi + 1].sign == 0)) {
+                            /* same signs: the established formula */
                             err = csn_sub(&t, &mbuf[loi + 1],
                                           &mbuf[loi]);
                             if (!err) err = csn_mul(&t, &t, &fr);
                             if (!err)
                                 err = csn_add(&v.num, &mbuf[loi], &t);
+                        } else {
+                            /* OPPOSITE signs (the final batch,
+                             * 2026-12-23): the (b-a) intermediate
+                             * overflows near the exponent ceiling
+                             * (9E998 - (-9E998) = 1.8E999 ->
+                             * PCT(-9E998,9E998,0.5) errored though
+                             * the answer is exactly 0).  The weighted
+                             * form keeps each term within the operand
+                             * magnitudes: result = (1-f)*a + f*b. */
+                            err = csn_sub(&wa, &one, &fr);
+                            if (!err) err = csn_mul(&wa, &wa,
+                                                    &mbuf[loi]);
+                            if (!err) err = csn_mul(&wb, &fr,
+                                                    &mbuf[loi + 1]);
+                            if (!err) err = csn_add(&v.num, &wa, &wb);
                         }
                     }
                 }
