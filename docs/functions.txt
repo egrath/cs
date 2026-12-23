@@ -1,7 +1,8 @@
-CalcStar function reference (generated 2026-11-17)
+CalcStar function reference (maintained by hand; last verified
+2026-12-23 against the full name table)
 ====================================================
-Maintained by hand: update this file every time a new function is
-added (the AGENTS.md batch workflow).  All functions are BCD-exact
+Update this file every time a new function is added (the AGENTS.md
+batch workflow); the audit greps the name table against it.  All functions are BCD-exact
 (40-digit engine, no floating point).  Function names cannot be
 digit-leading; they are typed uppercase or lowercase.
 

@@ -60,9 +60,11 @@ When operating in Build mode:
      a co-primary source (its error-message list is more exhaustive and
      less garbled, and its evaluation-error table matches the parser's
      internal codes). Where the two disagree, cross-check both.
-3. `/Users/egon/tmp/cs1.txt` — the genuine 80x24 screen capture. The idle
-   screen must remain **byte-for-byte identical** (after tab expansion and
-   trailing-space normalization).
+3. `tests/cs1_reference.txt` — the genuine 80x24 screen capture (the
+   in-repo copy of the original `/Users/egon/tmp/cs1.txt`, which no
+   longer exists; the idle gate `tests/idle_gate.py` compares against
+   it).  The idle screen must remain **byte-for-byte identical**
+   (after tab expansion and trailing-space normalization).
 
 4. **Maintain this file**: every batch appends its record here (what
    changed and why, the design decisions, the traps, the new rules) —

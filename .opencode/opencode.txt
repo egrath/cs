@@ -3396,3 +3396,21 @@ PREVIOUS BATCH (5 items, verified):
 - THE STABFIX VERDICT (the user, 2026-12-23): looks good -> merged
   to master and pushed (the fourteenth batch through the branch
   rule).  --test 1198; both sanitizer gates standing.
+- THE DOC AUDIT (2026-12-23): all documentation checked against the
+  code.  FIXED: the README's intro said "curses library" only (the
+  app has four backends) - the title is "CalcStar (C89)" and the
+  intro names the backend-per-platform selection; the Deviations
+  section gained the modern deviation index (the minsize gate, the
+  24-decimal visible precision, the radians trig, the fuzzy/
+  aggregation extensions, the Amiga palette + the screen-bar menus
+  + the mouse navigation, the startup banner); tests/ubsan_gate.sh
+  now sits beside asan_gate.sh in the README's verification
+  paragraph; the repaint line is backend-neutral; functions.txt's
+  header dropped the stale "generated 2026-11-17" date.  AGENTS.md's
+  Read-first item 3 pointed at the VANISHED /Users/egon/tmp/cs1.txt
+  - now tests/cs1_reference.txt (the in-repo copy, the idle gate's
+  reference).  VERIFIED CURRENT: the function reference (97 name-
+  table entries all covered), the source map (every file), the
+  build targets, the examples + the gen flags, the maxres baseline
+  (today's 2,785,280 inside the recorded range), the keys/commands/
+  CSV chapters, the help-screen byte-identical policy.
