@@ -839,29 +839,71 @@ Val cs_fn_stats(int f, P *ps)
                         loi = csn_to_long_val(&lo);
                         if (loi >= mcnt - 1 || csn_is_zero(&fr))
                             csn_copy(&v.num, &mbuf[loi]);
-                        else if ((mbuf[loi].sign == 0) ==
-                                 (mbuf[loi + 1].sign == 0)) {
-                            /* same signs: the established formula */
-                            err = csn_sub(&t, &mbuf[loi + 1],
-                                          &mbuf[loi]);
-                            if (!err) err = csn_mul(&t, &t, &fr);
-                            if (!err)
-                                err = csn_add(&v.num, &mbuf[loi], &t);
-                        } else {
-                            /* OPPOSITE signs (the final batch,
-                             * 2026-12-23): the (b-a) intermediate
-                             * overflows near the exponent ceiling
-                             * (9E998 - (-9E998) = 1.8E999 ->
-                             * PCT(-9E998,9E998,0.5) errored though
-                             * the answer is exactly 0).  The weighted
-                             * form keeps each term within the operand
-                             * magnitudes: result = (1-f)*a + f*b. */
-                            err = csn_sub(&wa, &one, &fr);
-                            if (!err) err = csn_mul(&wa, &wa,
-                                                    &mbuf[loi]);
-                            if (!err) err = csn_mul(&wb, &fr,
-                                                    &mbuf[loi + 1]);
-                            if (!err) err = csn_add(&v.num, &wa, &wb);
+                        else {
+                            /* the numerically stable interpolation
+                             * (the final percentile batch, 2026-12-23):
+                             * both neighbors are COPIED and scaled UP
+                             * by a common power of ten when either
+                             * sits at the lower exponent boundary -
+                             * the small weighted terms otherwise
+                             * underflow silently ((1-0.5)*-0.1E-999 =
+                             * -0.5*10^-1000 became 0 and biased the
+                             * result).  The window: the smaller
+                             * operand rises to exp10 -997 (2-3 of
+                             * headroom for the fraction multiply)
+                             * while the larger stays below the
+                             * overflow ceiling; an EMPTY window
+                             * (operands thousands of orders apart)
+                             * leaves the tiny term's underflow
+                             * honest - negligible next to the large
+                             * one.  The sign-aware forms run on the
+                             * copies: same signs keep the established
+                             * a + f*(b-a) (its small term underflows
+                             * the same way); opposite signs keep the
+                             * weighted (1-f)*a + f*b (the (b-a)
+                             * intermediate overflows near the
+                             * ceiling).  The result scales back down
+                             * exactly; the engine's own conventions
+                             * apply to the final value. */
+                            int kk = 0, mn, mx;
+                            csn_copy(&wa, &mbuf[loi]);
+                            csn_copy(&wb, &mbuf[loi + 1]);
+                            if (wa.exp10 < -997 || wb.exp10 < -997) {
+                                mn = (wa.exp10 < wb.exp10)
+                                         ? wa.exp10 : wb.exp10;
+                                mx = (wa.exp10 > wb.exp10)
+                                         ? wa.exp10 : wb.exp10;
+                                kk = -997 - mn;
+                                if (mx + kk > 996) kk = 996 - mx;
+                                if (kk < 0) kk = 0;
+                            }
+                            if (kk > 0) {
+                                err = csn_scale10(&wa, &wa, kk);
+                                if (!err)
+                                    err = csn_scale10(&wb, &wb, kk);
+                                if (err) {
+                                    val_err(&v, 0);
+                                    free(mbuf);
+                                    return v;
+                                }
+                            }
+                            if ((wa.sign == 0) == (wb.sign == 0)) {
+                                err = csn_sub(&t, &wb, &wa);
+                                if (!err) err = csn_mul(&t, &t, &fr);
+                                if (!err) err = csn_add(&v.num, &wa, &t);
+                            } else {
+                                err = csn_sub(&t, &one, &fr);
+                                if (!err) err = csn_mul(&t, &t, &wa);
+                                if (!err) err = csn_mul(&ncs, &fr, &wb);
+                                if (!err) err = csn_add(&v.num, &t, &ncs);
+                            }
+                            if (!err && kk > 0)
+                                err = csn_scale10(&v.num, &v.num, -kk);
+                            if (err) {
+                                val_err(&v, 0);
+                                free(mbuf);
+                                return v;
+                            }
                         }
                     }
                 }

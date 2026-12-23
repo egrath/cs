@@ -1718,6 +1718,22 @@ void cs_run_tests(void)
         ckc("G QUART q3", "QUART(-9E998,9E998,3)", "+4.5000000000000E+999");
         ckc("G QUART q4", "QUART(-9E998,9E998,4)", "+9.0000000000000E+999");
         cke("G QUART fractional", "QUART(-9E998,9E998,2.5)", -1);
+        /* ===== THE INTERPOLATION UNDERFLOW CORRECTION (the final
+         * percentile batch): the weighted form's small term
+         * underflowed at the lower exponent boundary ===== */
+        ckc("H PCT tiny 0.5", "PCT(-0.1E-999,0.5E-999,0.5)", "+2.0000000000000E-999");
+        ckc("H QUART tiny 0.5", "QUART(-0.1E-999,0.5E-999,2)", "+2.0000000000000E-999");
+        ckc("H PCT tiny pair 2", "PCT(-0.1E-999,0.3E-999,0.5)", "+1.0000000000000E-999");
+        ckc("H QUART tiny pair 2", "QUART(-0.1E-999,0.3E-999,2)", "+1.0000000000000E-999");
+        ckc("H PCT tiny -0.5/0.1", "PCT(-0.5E-999,0.1E-999,0.5)", "-2.0000000000000E-999");
+        ckc("H PCT tiny -0.3/0.1", "PCT(-0.3E-999,0.1E-999,0.5)", "-1.0000000000000E-999");
+        ckc("H PCT tiny cancel", "PCT(-0.1E-999,0.1E-999,0.5)", "0");
+        ckc("H PCT tiny cancel 0.9", "PCT(-0.9E-999,0.9E-999,0.5)", "0");
+        ckc("H PCT tiny 0.25", "PCT(-0.1E-999,0.9E-999,0.25)", "+1.5000000000000E-999");
+        ckc("H PCT tiny 0.75", "PCT(-0.1E-999,0.9E-999,0.75)", "+6.5000000000000E-999");
+        ckc("H PCT tiny same sign", "PCT(0.1E-999,0.3E-999,0.5)", "+2.0000000000000E-999");
+        ckc("H PCT tiny both zero", "PCT(0,0,0.5)", "0");
+        ckc("H PCT tiny one zero", "PCT(0,0.5E-999,0.5)", "+2.5000000000000E-999");
         {
             /* the 40-cell cumulative-exponent tests (the 16-bit-int
              * narrowing class): 40 x 998 = 39,920 banked - a 16-bit
