@@ -3230,7 +3230,16 @@ under these rules):
    the following delimiter decides its role; a Range as the final
    argument is Error 6 even when empty or single-cell; the
    parameter stays outside the data buffer (the full 512-value
-   capacity works with a trailing scalar).
+   capacity works with a trailing scalar).  The error codes are
+   part of the compatibility specification and stay
+   DISTINGUISHABLE: data arguments supplied with no numeric
+   values -> the ESTABLISHED Error 0 (a rank of nothing is
+   undefined — the stabfix batch's Error 3 for this case was
+   wrong and reverted by the final batch); no data argument at
+   all -> Error 3; the interpolation is SIGN-AWARE: opposite
+   signs take the weighted (1-f)*a + f*b form (the (b-a)
+   intermediate overflows near the exponent ceiling), same signs
+   keep the established a + f*(b-a).
 7. Commutative aggregation functions carry permutation tests where
    mathematically appropriate.
 8. New numeric implementations are verified against an independent
@@ -3249,6 +3258,25 @@ under these rules):
     it).
 12. Regression tests for confirmed defects reproduce the original
     failure before the correction whenever practical.
+13. Exponent-sensitive aggregation algorithms account for the
+    COMPLETE internal BCD exponent range, including the smallest
+    normalized mantissa at the minimum exponent (0.1*10^-999 —
+    the scientific-notation exponent and the normalized internal
+    exponent differ; boundary tests distinguish them).
+14. PRODUCT accounts for the exponents of BOTH multiplication
+    operands.
+15. Wide intermediate values are validated BEFORE narrowing to a
+    smaller integer type; a long accumulator provides no
+    portability guarantee if its value is subsequently converted
+    to int before validation.
+16. Intermediate arithmetic must not overflow merely because an
+    algebraically equivalent expression would exceed the numeric
+    range while the final result remains representable (the
+    overflow-resistant interpolation).
+17. Sanitizer gates work from a clean checkout and expose
+    actionable compiler and runtime diagnostics (the buildno
+    header without a counter bump; compile logs shown on
+    failure).
 
 **THE IMPLEMENTATION (the verified shape)**: the streaming folds —
 GCD, LCM, HYPOT, XOR and PRODUCT — run through `parse_stream`/
@@ -3286,17 +3314,26 @@ AND SEMANTICS:
 - **XOR**: the binary Zadeh op folded left to right (0 is the left
   identity; 0.5 is ABSORBING); every operand validated in [0,1]
   with late violations still Error 0.
-- **PRODUCT**: the stable streaming product — the accumulator is
-  pre-scaled to its own mantissa before every multiply (an exact
-  shift) and the exponent banks in `u.pexp`; the true running
-  product is acc*10^pexp at all times, so intermediate
-  overflow/underflow never destroys a representable result
-  (PRODUCT(1E-600,1E-600,1E600)=1E-600; PRODUCT(1E500,1E500,0)=0 —
-  the zero factor lands after the banked exponents).  The
-  finalize applies the banked exponent through the engine's own
-  conventions: a true overflow is Error 0, a true underflow the
-  honest 0.  A zero factor zeroes the accumulator and later
-  operands keep evaluating and validating
+- **PRODUCT**: the stable streaming product — BOTH multiplication
+  operands are normalized (each pre-scaled to its own mantissa, an
+  exact shift; the operand is a COPY — it may be a cell's own
+  storage) and both exponents bank in `u.pexp`; the true running
+  product is acc*10^pexp at all times, and with both operands in
+  [0.1,1) the product stays in [0.01,1) — NO intermediate exponent
+  event at all (the stabfix pre-scaled only the accumulator: an
+  operand at the LOWER boundary, 0.1E-999, pulled the product below
+  -999 inside csn_mul and the lost mantissa could not be recovered;
+  PRODUCT(0.1E-999,1E998)=0.01 now).  The finalize validates the
+  cumulative exponent in LONG arithmetic BEFORE any narrowing
+  (the old `(int)` cast wrapped on a 16-bit-int platform at 40
+  cells x 998 = 39,920 > 32767; the exp10 field is assigned
+  directly from the validated long).  The cumulative exponent
+  cannot overflow a signed 32-bit long: the 120-char formula length
+  bounds the operand count to ~10 full-sheet ranges ~ 3.2e5
+  operands x 999 ~ 3.2e8 (analytical; nested calls are
+  per-invocation bounded).  A true overflow is Error 0, a true
+  underflow the honest 0.  A zero factor zeroes the accumulator and
+  later operands keep evaluating and validating
   (PRODUCT(0,"invalid")=Error 6).  A no-numeric range gives 1.
 
 **THE INTENTIONAL EXCEPTIONS** (documented deviations): PRODUCT/LCM's

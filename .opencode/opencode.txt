@@ -3414,3 +3414,27 @@ PREVIOUS BATCH (5 items, verified):
   build targets, the examples + the gen flags, the maxres baseline
   (today's 2,785,280 inside the recorded range), the keys/commands/
   CSV chapters, the help-screen byte-identical policy.
+- THE AGGFINAL BATCH (work order, 2026-12-23, branch aggfinal; four
+  commits): the final aggregation corrections.  (A) PRODUCT
+  normalizes BOTH multiplication operands (the operand is a COPY -
+  it may be a cell's storage): PRODUCT(0.1E-999,1E998)=0.01 where
+  the stabfix lost the mantissa; the finalize validates the
+  cumulative exponent in LONG arithmetic before any narrowing (the
+  old (int) cast wrapped on a 16-bit int at 40 x 998 = 39,920);
+  the exponent cannot overflow a 32-bit long (the formula length
+  bounds the operands to ~3.2e8 - analytical).  (B) PCT/QUART's
+  empty-data semantics RESTORED to the established Error 0 (the
+  stabfix Error 3 was wrong; the pin reverted with authorization);
+  the syntactic data-arg count tracked separately (no data arg =
+  Error 3); the unreachable duplicate removed; the interpolation is
+  SIGN-AWARE (opposite signs take (1-f)*a + f*b - PCT(-9E998,
+  9E998,0.5)=0; same signs keep the established formula).  (C) both
+  sanitizer gates work from a CLEAN CHECKOUT (the buildno header
+  without a counter bump) and show compile logs on FAILURE only;
+  tests/agg_ref.py is the permanent Decimal verifier (its canon
+  output matches every pin).  (D) AGENTS.md's conventions 13-17 +
+  the corrected PRODUCT/PCT descriptions; README/functions.txt.
+  VERIFIED: --test 1241 (baseline 1198); agg_item 352 / cs_fn_stats
+  1328 (unchanged); the exe 435336 (unchanged); maxres 2818048 (in
+  range); both sanitizer gates clean; the clean-checkout gates
+  verified in a pristine worktree (build.count untouched).

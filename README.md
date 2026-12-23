@@ -794,7 +794,12 @@ argument list gives Error 6, a direct string argument Error 6 (the
 strict mixing rule — ranges *skip* their text instead).  A range with
 no numeric values gives **0** for SUM/MAX/MIN/GCD/HYPOT/XOR and **1**
 for `PRODUCT` and `LCM` (the multiplicative identity — the user's
-call: a 0 would destroy the whole expression).
+call: a 0 would destroy the whole expression).  `PCT`/`QUART` with
+supplied data but no numeric values give **Error 0** (a rank of
+nothing is undefined; a missing data *argument* is Error 3), and
+their interpolation is **sign-aware**: between opposite-sign
+extremes the weighted `(1-f)*a + f*b` form keeps every intermediate
+within the operand magnitudes (`PCT(-9E998,9E998,0.5)` = 0).
 
 The newly variadic functions (the effective limits, verified by the
 stabilization batch):
@@ -818,9 +823,13 @@ stabilization batch):
     +XOR(1,1,1,0)            1      (the Zadeh binary op folded left to
                                      right; every operand in [0,1])
     +PRODUCT(-2,-3,4)        24     (new; a no-numeric range gives 1;
-                                     the exponent banks so intermediates
-                                     never overflow or underflow a
-                                     representable result)
+                                     BOTH operands are normalized so
+                                     intermediates never overflow or
+                                     underflow a representable result -
+                                     even at the exponent boundaries
+                                     (PRODUCT(0.1E-999,1E998) = 0.01);
+                                     a true overflow is Error 0, a true
+                                     underflow the honest 0)
 
 `PRODUCT` is the streaming product of all operands: a real zero
 factor still zeroes the result (`PRODUCT(1,2,0,4)` = 0), overflow is

@@ -37,11 +37,11 @@ Aggregation (streaming, ranges and value lists)
     SUMNEG(...)     sum of the negative magnitudes
     MAXABS(...)     largest |x|
     MINABS(...)     smallest |x|
-    PRODUCT(...)    the product of all operands; the exponent banks
-                    so intermediates never lose a representable
-                    result; a no-numeric range gives 1; a true
-                    overflow is Error 0, a true underflow the
-                    honest 0
+    PRODUCT(...)    the product of all operands; BOTH multiplication
+                    operands are normalized (an operand at the lower
+                    boundary, 0.1E-999, no longer loses its mantissa);
+                    a no-numeric range gives 1; a true overflow is
+                    Error 0, a true underflow the honest 0
     SUMPRODUCT(r1,r2,...)  the element-wise products, summed; the
                     ranges' element counts must match, single cells
                     are one element (no broadcasting)
