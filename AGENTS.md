@@ -3203,6 +3203,9 @@ VERIFIED: --test 1031 ok incl. the new pins; all four compilers
 zero-warning from scratch; both stub links; the ASAN gate clean
 (1031); the idle gate MATCH (after the TERM fix); maxres in range;
 the Amiga cross build clean (only the documented 91/153 quirks).
+**THE USER'S VERDICT (2026-12-23)**: works — `fuzzyinit` merged to
+master and pushed on the user's OK (the eleventh batch through the
+branch rule).
 
 ## THE LN(10) TYPED CONSTANT (user decision (a), 2026-12-18, branch
 ## "ln10const")

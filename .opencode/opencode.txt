@@ -3302,3 +3302,5 @@ PREVIOUS BATCH (5 items, verified):
   VERIFIED: --test 1031 ok; four compilers zero-warning; both
   stubs; ASAN gate clean; idle gate MATCH; maxres in range; the
   Amiga cross build clean.
+- THE FUZZYINIT VERDICT (the user, 2026-12-23): works -> merged to
+  master and pushed (the eleventh batch through the branch rule).
