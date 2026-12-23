@@ -3357,3 +3357,6 @@ PREVIOUS BATCH (5 items, verified):
   entry); the refusal case exits by itself.  VERIFIED: --test 1124
   ok; all four compilers + the Amiga cross build zero-warning; both
   stubs; the ASAN gate; the idle gate MATCH; maxres in range.
+- THE MINSIZE VERDICT (2026-12-23): merged to master and pushed on
+  the user's instruction (the thirteenth batch through the branch
+  rule).

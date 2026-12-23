@@ -3144,7 +3144,9 @@ statics are 80/24) and pins the predicate plus the message VERBATIM
 (the size globals set and restored around the pins).  PTY-VERIFIED:
 40x10/79x40/100x23 refuse with the exact message; 80x24 and 200x50
 start normally.  All backends inherit the gate through the core's
-CS_COLS/CS_LINES.
+CS_COLS/CS_LINES.  Merged to master and
+pushed on the user's instruction (the thirteenth batch through the
+branch rule).
 
 ## Aggregation Function Architecture (work order 2026-12-23, branch
 ## "variadic" — PERMANENT DEVELOPMENT CONVENTIONS)
