@@ -251,6 +251,7 @@ int    cs_eval_formula(const char *s, Csn *val, char **str);
 int    cs_eval_range(const char *s, int *c1, int *r1, int *c2, int *r2);
 int    cs_eval_keycol(const char *s, int *err);
 int    cs_parse_only(const char *s);   /* dry syntax check (no side effects) */
+void   cs_fuzzy_reset(void);           /* restore the cold-start fuzzy state (the --test initialization-order tests; production never calls it) */
 int    cs_eval_fact_source(const char *s, Csn *out);
 void   cs_sort_range(int c1, int r1, int c2, int r2, int keycol, int desc);
 

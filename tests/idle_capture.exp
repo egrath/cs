@@ -6,6 +6,10 @@
 # tests/idle_gate.py.  Spawned from the PROJECT ROOT.
 set timeout 20
 log_file -noappend tests/.scratch/idleA.raw
+# the terminal type is OURS, not the invoking shell's (the
+# dumb-TERM harness session broke the capture once - ncurses needs
+# a real terminal type for its escape sequences)
+set env(TERM) xterm
 spawn ./build/calcstar
 sleep 3
 send ";G"

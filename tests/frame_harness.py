@@ -62,7 +62,7 @@ def run(keys, bindir, rawpath, expfile):
     if os.path.exists(rawpath + '.txt'): os.remove(rawpath + '.txt')
     L = ["#!/usr/bin/expect -f", "set timeout 30",
          "log_file -noappend " + rawpath, "cd " + bindir,
-         "spawn ./build/calcstar", "sleep 2"]
+         "set env(TERM) xterm", "spawn ./build/calcstar", "sleep 2"]
     # each segment as ONE burst: the app reads keys sequentially from
     # the tty buffer; a drain between segments lets dialogs settle
     for k in keys:

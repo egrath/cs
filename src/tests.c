@@ -265,6 +265,47 @@ void cs_run_tests(void)
     char buf[64];
     int i;
 
+    /* THE COLD-START FUZZY BLOCK (the 13d2091 regression): the
+     * constants reset to their genuine BSS state, then every fuzzy
+     * atom must work - the lazy-at-dispatch initialization covers
+     * fn_math's NOT/XOR, fn_stats's FAND/FOR and the
+     * SUMPOS/SUMNEG zero.  First in the battery (a true cold start
+     * even without the hook) and reset-guarded (position
+     * independent: no earlier test can warm the constants). */
+    cs_fuzzy_reset();
+    ckc("cold NOT(0)", "+NOT(0)", "+1.0000000000000E+1");
+    ckc("cold NOT(1)", "+NOT(1)", "0");
+    ckc("cold NOT(0.25)", "+NOT(0.25)", "+7.5000000000000E+0");
+    ckc("cold NOT(0.5)", "+NOT(0.5)", "+5.0000000000000E+0");
+    cke("cold NOT(1.5)", "+NOT(1.5)", -1);
+    cke("cold NOT(-0.1)", "+NOT(-0.1)", -1);
+    ckc("cold XOR(1,0)", "+XOR(1,0)", "+1.0000000000000E+1");
+    ckc("cold XOR(0,1)", "+XOR(0,1)", "+1.0000000000000E+1");
+    ckc("cold XOR(1,1)", "+XOR(1,1)", "0");
+    ckc("cold XOR(0,0)", "+XOR(0,0)", "0");
+    ckc("cold AND(1,1)", "+AND(1,1)", "+1.0000000000000E+1");
+    ckc("cold AND(0,1)", "+AND(0,1)", "0");
+    ckc("cold OR(0,1)", "+OR(0,1)", "+1.0000000000000E+1");
+    ckc("cold OR(0,0)", "+OR(0,0)", "0");
+    ckc("cold SUMPOS", "+SUMPOS(-2,0,3)", "+3.0000000000000E+1");
+    ckc("cold SUMNEG", "+SUMNEG(-2,0,3)", "+2.0000000000000E+1");
+    ckc("cold NOT(NOT(0.25))", "+NOT(NOT(0.25))", "+2.5000000000000E+0");
+    printf("ok   the cold-start fuzzy block (initialization order)\n");
+    /* the initialization order must not matter: reset, then a math
+     * function, then the fuzzy atoms; reset, then a numeric
+     * conditional (the conditional initializes the threshold
+     * itself), then the fuzzy atoms */
+    cs_fuzzy_reset();
+    ckc("order sqrt first", "+SQRT(4)", "+2.0000000000000E+1");
+    ckc("order NOT after sqrt", "+NOT(1)", "0");
+    ckc("order XOR after sqrt", "+XOR(1,0)", "+1.0000000000000E+1");
+    cs_fuzzy_reset();
+    cke("order cond evaluates", "+(0.8>0.5):1:0", 0);
+    ckc("order NOT after cond", "+NOT(1)", "0");
+    cs_fuzzy_reset();
+    ckc("order SUMPOS after NOT", "+SUMPOS(-2,0,3)", "+3.0000000000000E+1");
+    printf("ok   the fuzzy initialization-order probes\n");
+
     port_guards();
     cs_clear_all();
     cs_reg_reset();

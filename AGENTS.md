@@ -3124,6 +3124,86 @@ specified):
   Detail/Block, the fallback is `OpenScreenTags` + `SA_Pens`
   (BARDETAILPEN/BARBLOCKPEN mapping).  The hardware pass decides.
 
+## THE FUZZY INIT-ORDER REGRESSION (work order, 2026-12-23, branch
+## "fuzzyinit")
+
+**THE ROOT CAUSE (independently confirmed)**: the modularize split
+(13d2091) moved all four fuzzy functions into the libraries —
+NOT/XOR → fn_math.c, AND/OR → fn_stats.c — and the library dispatch
+at parser.c:602-604 early-returned BEFORE the old init `if (f ==
+FN_FNOT || f == FN_FAND || f == FN_FOR || f == FN_FXOR)
+cs_fuzzy_consts();` at parser.c:795.  All four FN_F* ids are library
+members, so that init was UNREACHABLE for exactly the functions it
+named.  fn_math.c:567/596 (NOT's and XOR's domain checks) read
+`cs_fuzzy_one` = BSS-zero on a cold start → `1 > 0` → domain
+violation → Error 0 (the user's symptom).  fn_stats.c:207's
+`if (f == FN_FAND || f == FN_FOR) cs_fuzzy_consts();` kept AND/OR
+working — which is why +AND(1,1) healed NOT/XOR for the rest of the
+process.  SUMPOS/SUMNEG (fn_stats.c:155-157) compared against
+cs_fuzzy_zero with no init: correct only because a zeroed Csn
+happens to be a valid zero (the latent dependency).  The battery
+never caught it: earlier pins warm the constants.
+
+**THE FIX**: one `cs_fuzzy_consts()` in parser.c immediately BEFORE
+the three `fn_*_member` dispatch lines — unconditional, the guard
+inside makes it one branch per function call.  Covers fn_math's
+NOT/XOR, fn_stats's FAND/FOR and the SUMPOS/SUMNEG zero, and any
+future library consumer.  The dead 795-796 init REMOVED; the
+fn_stats.c:207 init REMOVED (all entry paths now covered — the only
+constant consumers are the dispatch-routed libraries and the
+conditional); parser.c's conditional-truth-test init (the
+`FUZZY_TRUE_THRESHOLD` site) KEPT — a conditional evaluates with no
+function call at all.
+
+**THE STRATEGY (the work order's judgment call — lazy-at-dispatch,
+not app-init)**: headless `--test` evaluates via `cs_eval_formula`
+with no app-init path; the lazy form is correct on EVERY entry path
+by construction (test mode included), needs no reset coupling in
+main(), and preserves the guard.  App-level init would have broken
+the cold-start tests' requirement of genuinely-uninitialized
+constants unless reset machinery existed anyway.
+
+**THE REGRESSION TESTS**: `cs_fuzzy_reset()` (parser.c, declared in
+cs.h) restores the genuine BSS state — zeroed Csns, cleared guard —
+called only by the tests (production never calls it; no overhead).
+The cold-start block sits FIRST in `cs_run_tests` (a true cold start
+even without the hook) and is reset-guarded (position-independent):
+all 17 pins of the work order's table (NOT(0)/NOT(1)/NOT(0.25)/
+NOT(0.5)/the two domain errors/XOR×4/AND×2/OR×2/SUMPOS/SUMNEG/
+NOT(NOT(0.25))) + the order-independence probes (reset → sqrt →
+fuzzy; reset → a numeric conditional → fuzzy; reset → SUMPOS after
+NOT).  **THE DEFECT DEMONSTRATION**: a scratch build carrying the
+new tests but NOT the dispatch fix fails exactly the cold-start
+pins (NOT/XOR/AND/OR → Error 0, 12 failures) and passes with the
+fix.
+
+**THE GENERAL INIT AUDIT (Task 4)**: every lazy-init consumer
+checked — num.c's `ensure_const`/`ensure_trig_set` are called at the
+top of each of their consumers (csn_sqrt/csn_exp/csn_ln/csn_pow/
+csn_round/trunc, the trig set) and are NEVER routed through the
+parser dispatch → self-contained; the RNG seeds at first use inside
+the draw path; ROOT's binding globals are set/restored by ROOT's
+own frame; the REGR snapshot's empty-state semantics are
+intentional (pinned); P.dry/cs_empty_strict/the eval context are
+bracketed.  fn_eng touches no fuzzy state.  FINDING: the fuzzy
+constants were the ONLY cross-file lazy-init dependency; no
+additional defects.
+
+**HARNESS BONUS (found the same batch)**: the idle gate FAILED
+mysteriously — the raw capture had ZERO escape sequences: the
+harness shell's `TERM=dumb` (a fresh harness session changed the
+environment; the capture scripts relied on the invoking shell's
+TERM).  The app itself was healthy (a direct pty probe with an
+explicit TERM painted normally).  ALL FOUR harness spawners now
+set the terminal type themselves (idle_capture.exp, bench.exp,
+pty_driver.py, frame_harness.py's generated script) — the harness
+must not depend on the invoking shell's environment.
+
+VERIFIED: --test 1031 ok incl. the new pins; all four compilers
+zero-warning from scratch; both stub links; the ASAN gate clean
+(1031); the idle gate MATCH (after the TERM fix); maxres in range;
+the Amiga cross build clean (only the documented 91/153 quirks).
+
 ## THE LN(10) TYPED CONSTANT (user decision (a), 2026-12-18, branch
 ## "ln10const")
 

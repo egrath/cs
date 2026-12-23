@@ -45,6 +45,7 @@ def main():
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(args.bindir)
+        os.environ.setdefault('TERM', 'xterm')
         os.execv('./build/calcstar', ['./build/calcstar'])
         os._exit(1)
     pump(fd, 2)

@@ -1,3 +1,28 @@
+ok   cold NOT(0)              = +1.0000000000000E+1
+ok   cold NOT(1)              = 0
+ok   cold NOT(0.25)           = +7.5000000000000E+0
+ok   cold NOT(0.5)            = +5.0000000000000E+0
+ok   cold NOT(1.5)            -> Error -1
+ok   cold NOT(-0.1)           -> Error -1
+ok   cold XOR(1,0)            = +1.0000000000000E+1
+ok   cold XOR(0,1)            = +1.0000000000000E+1
+ok   cold XOR(1,1)            = 0
+ok   cold XOR(0,0)            = 0
+ok   cold AND(1,1)            = +1.0000000000000E+1
+ok   cold AND(0,1)            = 0
+ok   cold OR(0,1)             = +1.0000000000000E+1
+ok   cold OR(0,0)             = 0
+ok   cold SUMPOS              = +3.0000000000000E+1
+ok   cold SUMNEG              = +2.0000000000000E+1
+ok   cold NOT(NOT(0.25))      = +2.5000000000000E+0
+ok   the cold-start fuzzy block (initialization order)
+ok   order sqrt first         = +2.0000000000000E+1
+ok   order NOT after sqrt     = 0
+ok   order XOR after sqrt     = +1.0000000000000E+1
+ok   order cond evaluates     -> Error 0
+ok   order NOT after cond     = 0
+ok   order SUMPOS after NOT   = +3.0000000000000E+1
+ok   the fuzzy initialization-order probes
 ok   pool math: 16 chunks of 250 slots
 ok   a chunk is 27 KiB
 ok   140%E4                   = +2.8000000000000E-1

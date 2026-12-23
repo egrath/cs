@@ -4,6 +4,10 @@
 # from this.  Spawned from the PROJECT ROOT (./build/calcstar).
 set timeout 60
 log_file -noappend /tmp/bench.raw
+# the terminal type is OURS, not the invoking shell's (the
+# dumb-TERM harness session broke the capture once - ncurses needs
+# a real terminal type for its escape sequences)
+set env(TERM) xterm
 spawn ./build/calcstar
 sleep 2
 # 20 cursor-down moves (^X)

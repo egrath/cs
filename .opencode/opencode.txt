@@ -3277,3 +3277,28 @@ PREVIOUS BATCH (5 items, verified):
   batch: the Amiga cross target (was missing entirely), the sage
   palette section, the typed-constants note in the BCD chapter,
   the Source map's io_amiga.c row.
+- THE FUZZY INIT-ORDER REGRESSION (work order, 2026-12-23, branch
+  fuzzyinit): the modularize split's early returns bypassed the old
+  in-function fuzzy init (parser.c:795 - UNREACHABLE for exactly
+  the four FN_F* ids it named); fn_math's NOT/XOR domain checks
+  read the BSS-zero cs_fuzzy_one -> Error 0 cold; fn_stats:207 kept
+  AND/OR alive (why +AND(1,1) healed them); SUMPOS/SUMNEG worked
+  only because a zeroed Csn is a valid zero.  FIX: one
+  cs_fuzzy_consts() before the three fn_*_member dispatch lines
+  (lazy-at-dispatch: correct on EVERY entry path incl. headless
+  --test, one guard branch per call); the dead init and fn_stats's
+  redundant init removed; the conditional's threshold init kept.
+  TESTS: cs_fuzzy_reset() (the genuine BSS state, test-only) + the
+  cold-start block FIRST in run_tests (all 17 pins of the work
+  order's table + the order probes); the scratch demonstration:
+  the tests without the dispatch fix fail exactly the cold pins
+  (12 failures).  AUDIT (Task 4): num.c's ensures are
+  self-contained per consumer, the RNG seeds at first use, ROOT's
+  binding is bracketed, the REGR empty state is intentional - the
+  fuzzy constants were the ONLY cross-file lazy-init dependency.
+  HARNESS BONUS: the idle gate broke because the fresh harness
+  session's shell had TERM=dumb (the capture had ZERO escape
+  sequences); all four harness spawners now set TERM themselves.
+  VERIFIED: --test 1031 ok; four compilers zero-warning; both
+  stubs; ASAN gate clean; idle gate MATCH; maxres in range; the
+  Amiga cross build clean.

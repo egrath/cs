@@ -62,6 +62,17 @@ void cs_fuzzy_consts(void)
     }
 }
 
+/* restore the genuine cold-start state (the BSS zeros + the unset
+ * guard): the regression battery's initialization-order tests call
+ * this; production never does (no overhead anywhere) */
+void cs_fuzzy_reset(void)
+{
+    memset(&cs_fuzzy_zero, 0, sizeof(Csn));
+    memset(&cs_fuzzy_one, 0, sizeof(Csn));
+    memset(&cs_fuzzy_true, 0, sizeof(Csn));
+    cs_fuzzy_init = 0;
+}
+
 int cs_empty_strict = 0;    /* 1 = an empty reference is Error 1 (the
                              * factorial entry's "?n? until filled"
                              * semantics); 0 = the manual's empty-is-
@@ -599,6 +610,16 @@ static Val parse_primary(P *ps)
              * directly; the predicates are the groups' membership.
              * AFTER the name + '(' consumption - the blocks expect
              * ps->p there (the q + 1 rule above). */
+            /* the fuzzy constants MUST be initialized before the
+             * libraries run: fn_math's NOT/XOR domain checks and
+             * fn_stats's FAND/FOR/SUMPOS/SUMNEG all read them (the
+             * 13d2091 regression - the modularize split's early
+             * returns bypassed the old in-function init, and the
+             * BSS-zero constants made NOT(1) a domain error on a
+             * cold start).  Lazy-at-dispatch: correct on EVERY
+             * entry path (headless --test evaluates with no app
+             * init), one guard branch per call. */
+            cs_fuzzy_consts();
             if (fn_math_member(f)) return cs_fn_math(f, ps);
             if (fn_stats_member(f)) return cs_fn_stats(f, ps);
             if (fn_eng_member(f)) return cs_fn_eng(f, ps);
@@ -792,8 +813,6 @@ static Val parse_primary(P *ps)
                 val_err(&v, 6);            /* wrong type */
                 return v;
             }
-            if (f == FN_FNOT || f == FN_FAND || f == FN_FOR || f == FN_FXOR)
-                cs_fuzzy_consts();
             if (f == FN_CHR) {
                 /* CHR(n): the character with the 7-bit printable code
                  * n (32..127); everything else is Error 0 (user-ext

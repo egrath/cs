@@ -204,7 +204,6 @@ static int agg_item(CsAgg *ag, int f, const Csn *num)
 
 static int parse_stream(P *ps, int f, CsAgg *ag)
 {
-    if (f == FN_FAND || f == FN_FOR) cs_fuzzy_consts();
     for (;;) {
         Val v;
         int e;
